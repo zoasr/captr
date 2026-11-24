@@ -1,0 +1,172 @@
+{
+  "title": "Captr — choose the overlay world",
+  "question": "Which visual world should carry translations over any background? Comp previews could not render (image credential failed), so each card has a drawn wireframe and a full written board. Compare, then lock one or re-roll.",
+  "options": [
+    {
+      "id": "assigned",
+      "label": "Bilingual Program Key",
+      "kicker": "THE ROLL",
+      "lineage": "bilingual festival programs and liner notes",
+      "thesis": "Each translation reads like a numbered program entry, keyed to its source and set in ink that holds on any ground.",
+      "palette": ["#f7f4ec", "#101216", "#d9532b", "#7d8798"],
+      "materials": ["paired program faces", "hairline key rule", "dual-tone ink halo"],
+      "viewport": "A captured desktop region with three translated lines in entry rhythm: a small folio numeral at each left edge, translation in a dual-tone ink with no filled panel, source frame untouched; toolbar parked at the screen edge and status outside the text area.",
+      "risk": "The folio key can become editorial decoration if it grows past caption scale.",
+      "raised": [
+        { "from": "ikeda-datamatics", "raise": "Contrast is a pure black/white ink pair and its inversion, never a tinted panel." },
+        { "from": "orienteering-map", "raise": "Translation is a layer over untouched terrain: the source frame is never recolored or re-laid out." },
+        { "from": "character-goods-catalog", "raise": "One compact key label per entry, ruled to its line — no card or frame." },
+        { "from": "metro-typographic-tiles", "raise": "All chip chrome is deleted; type, spacing and the ink pair carry the hierarchy." }
+      ],
+      "wireframe": {
+        "cols": 12,
+        "rows": 10,
+        "regions": [
+          { "label": "source window", "x": 0, "y": 0, "w": 10, "h": 10 },
+          { "label": "selection + folio numerals", "x": 1, "y": 2, "w": 7, "h": 5, "accent": true },
+          { "label": "docked toolbar", "x": 11, "y": 3, "w": 1, "h": 4 },
+          { "label": "status toast", "x": 4, "y": 0, "w": 4, "h": 1 }
+        ]
+      }
+    },
+    {
+      "id": "model-pick",
+      "label": "Interlinear Gloss",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "linguistic interlinear glossing and bilingual phrasebooks",
+      "thesis": "Translation sits beneath its source line like a gloss, not over it like a sticker.",
+      "palette": ["#f7f4ec", "#101216", "#b9c2cf", "#d9532b"],
+      "materials": ["roman and compact pairing", "hairline baseline", "dual-tone ink halo"],
+      "viewport": "The same captured region: each source line keeps its place, the translation is set directly beneath in a smaller face with left edges aligned and a hairline rule between; toolbar and toast stay outside the text area.",
+      "risk": "The most familiar scholarly form here; the dropped baseline also pressures exact box alignment.",
+      "wireframe": {
+        "cols": 12,
+        "rows": 10,
+        "regions": [
+          { "label": "source window", "x": 0, "y": 0, "w": 10, "h": 10 },
+          { "label": "selection + gloss drop", "x": 1, "y": 2, "w": 7, "h": 5, "accent": true },
+          { "label": "docked toolbar", "x": 11, "y": 3, "w": 1, "h": 4 },
+          { "label": "status toast", "x": 4, "y": 0, "w": 4, "h": 1 }
+        ]
+      }
+    },
+    {
+      "id": "challenger-lexicon",
+      "label": "Lexicon Shoulder",
+      "verdict": "competitive",
+      "lineage": "nineteenth-century bilingual lexicon pages",
+      "thesis": "Every block reads like a dictionary entry: pair at the head, translation in tight measure, shoulder index at the edge.",
+      "palette": ["#efe7d5", "#14110e", "#a33327", "#7a6e5d"],
+      "materials": ["engraving-black type", "guide-word rule", "shoulder tick"],
+      "viewport": "Captured region with translation set as compact lexicon entries; a hairline head rule names source to target and a small shoulder tick indexes the block; no paper texture on the screen.",
+      "case": "Fuses with the audience's own reference object; loses on product clarity because page furniture competes with the source frame.",
+      "risk": "Paper stock and shoulder margins become costume if carried past type and density.",
+      "hero": "https://impeccable.style/worlds/cards/rw-lexicon-shoulder-and-plate-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/rw-lexicon-shoulder-and-plate.webp",
+      "wireframe": {
+        "cols": 12,
+        "rows": 10,
+        "regions": [
+          { "label": "source window", "x": 0, "y": 0, "w": 10, "h": 10 },
+          { "label": "selection + head rule and ticks", "x": 1, "y": 2, "w": 7, "h": 5, "accent": true },
+          { "label": "docked toolbar", "x": 11, "y": 3, "w": 1, "h": 4 },
+          { "label": "status toast", "x": 4, "y": 0, "w": 4, "h": 1 }
+        ]
+      }
+    },
+    {
+      "id": "challenger-gate-board",
+      "label": "Gate Board",
+      "verdict": "competitive",
+      "lineage": "airport gate information displays",
+      "thesis": "Translations refresh in place like a gate row: the changed line holds one accent until it has been read.",
+      "palette": ["#f2f4f6", "#0f1720", "#f0b429", "#9aa7b4"],
+      "materials": ["tabular scannable block", "one alert ink", "flat neutral field"],
+      "viewport": "Captured region with dense translated rows; one row carries a slim amber underline marking a recent change, with no motion and the toolbar parked away from text.",
+      "case": "Fuses cleanly with live refresh and no-flicker state; loses audience identification because the gate board is not the translator's world.",
+      "risk": "Tabular blocks can dominate and turn translation into signage.",
+      "hero": "https://impeccable.style/worlds/cards/vernacular-ephemera-boarding-pass-and-gate-board-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/vernacular-ephemera-boarding-pass-and-gate-board.webp",
+      "wireframe": {
+        "cols": 12,
+        "rows": 10,
+        "regions": [
+          { "label": "source window", "x": 0, "y": 0, "w": 10, "h": 10 },
+          { "label": "selection + one held change", "x": 1, "y": 2, "w": 7, "h": 5, "accent": true },
+          { "label": "docked toolbar", "x": 11, "y": 3, "w": 1, "h": 4 },
+          { "label": "status toast", "x": 4, "y": 0, "w": 4, "h": 1 }
+        ]
+      }
+    },
+    {
+      "id": "challenger-ikeda",
+      "label": "Data-Sublime Field",
+      "verdict": "declined",
+      "lineage": "data-sublime barcode and sine fields",
+      "thesis": "Pure black and white data field where inversion carries state.",
+      "palette": ["#000000", "#ffffff"],
+      "materials": ["barcode hairlines", "monospace numerics"],
+      "case": "Fuses poorly: strobing fields and data density fight a localization pro's line-by-line reading.",
+      "kept": "Contrast as a pure ink pair, never a panel.",
+      "hero": "https://impeccable.style/worlds/cards/ikeda-datamatics-hero.webp"
+    },
+    {
+      "id": "challenger-orienteering",
+      "label": "Orienteering Course",
+      "verdict": "declined",
+      "lineage": "ISO-standard orienteering maps",
+      "thesis": "A purple course riding over fixed terrain.",
+      "palette": ["#e9e4d0", "#5b6d44", "#6b32a3", "#b56b2c"],
+      "materials": ["contour ground", "course overlay"],
+      "case": "Fuses poorly: the map is not this audience's artifact, and its inks cannot hold contrast on any background.",
+      "kept": "An overlay layer that never edits the terrain beneath it.",
+      "hero": "https://impeccable.style/worlds/cards/notation-diagram-systems-orienteering-map-hero.webp"
+    },
+    {
+      "id": "challenger-catalog",
+      "label": "Character Goods Catalog",
+      "verdict": "declined",
+      "lineage": "character goods rank catalogs",
+      "thesis": "Pastel cells, ranked mascots, one-line notes.",
+      "palette": ["#f3e9df", "#d98da2", "#7fc7c0", "#2a2a32"],
+      "materials": ["rounded cells", "name plates"],
+      "case": "Fuses poorly: mascot cards are the exact chrome this surface must not have.",
+      "kept": "One compact note ruled beneath each item, never a card.",
+      "hero": "https://impeccable.style/worlds/cards/pop-culture-shelf-character-goods-catalog-hero.webp"
+    },
+    {
+      "id": "challenger-metro",
+      "label": "Metro Typographic Tiles",
+      "verdict": "declined",
+      "lineage": "metro-style tile surfaces",
+      "thesis": "Flat color tiles and oversized lowercase type.",
+      "palette": ["#000000", "#00b7c3", "#ffffff", "#e92b8a"],
+      "materials": ["flat tiles", "cropped display type"],
+      "case": "Fuses poorly: oversized type cannot serve dense in-place translation.",
+      "kept": "Chrome deleted; type and spacing carry the hierarchy.",
+      "hero": "https://impeccable.style/worlds/cards/digital-design-canon-metro-typographic-tiles-hero.webp"
+    }
+  ],
+  "reroll": { "registers": ["safer", "bolder"] },
+  "buildPath": { "value": "code", "toggle": false },
+  "canon": true,
+  "canonCard": {
+    "label": "The category standard",
+    "thesis": "A translucent dark chip behind each translation, executed impeccably.",
+    "palette": ["#0b101a", "#ffffff", "#60a5fa"],
+    "materials": ["translucent chip", "blue hairline"],
+    "viewport": "Captured region with the familiar rounded translucent chips and a slim toast at the top; the standard arrangement at full craft.",
+    "risk": "Indistinguishable from what screen translators already ship by design.",
+    "wireframe": {
+      "cols": 12,
+      "rows": 10,
+      "regions": [
+        { "label": "source window", "x": 0, "y": 0, "w": 10, "h": 10 },
+        { "label": "selection + translucent chips", "x": 1, "y": 2, "w": 7, "h": 5, "accent": true },
+        { "label": "docked toolbar", "x": 11, "y": 3, "w": 1, "h": 4 },
+        { "label": "status toast", "x": 4, "y": 0, "w": 4, "h": 1 }
+      ]
+    }
+  },
+  "steer": true
+}

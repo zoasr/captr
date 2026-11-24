@@ -1,0 +1,100 @@
+# Screen Translator
+
+Windows-first, offline-first desktop screen translator. A floating toolbar lets you drag over any region of the primary monitor; recognized text is translated offline and shown in place on a transparent, click-through desktop overlay.
+
+> Prototype: primary monitor only. Global shortcut, continuous monitoring, and packaged Python sidecars are subsequent milestones.
+
+## Stack
+
+- Tauri 2 + React + TypeScript + Vite
+- Rust + XCap for monitor capture
+- Separate Python workers over JSON stdin/stdout
+- PaddleOCR 2.10 for OCR
+- Argos Translate for offline translation
+
+## Prerequisites (Windows)
+
+1. Install Node.js 20+ and pnpm (or npm).
+2. Install Rust stable 1.85+ using [rustup](https://rustup.rs/) (the selected XCap release uses the Rust 2024 edition).
+3. Install Microsoft C++ Build Tools (Desktop development with C++).
+4. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). It provisions the Python 3.10 required by the pinned PaddlePaddle CPU wheel.
+5. Install Tauri prerequisites: https://v2.tauri.app/start/prerequisites/
+
+## Run
+
+```powershell
+# From repository root
+corepack enable
+pnpm install
+
+# Python worker environment (creates .venv from pyproject.toml and uv.lock)
+uv sync --frozen
+
+# Start desktop app
+pnpm tauri dev
+```
+
+The Rust process locates Python using `SCREEN_TRANSLATOR_PYTHON` if set, otherwise `python`. Set it to the uv-created environment if plain `python` is not on PATH:
+
+```powershell
+$env:SCREEN_TRANSLATOR_PYTHON = (Resolve-Path .venv\Scripts\python.exe).Path
+pnpm tauri dev
+```
+
+## Install an Argos language package
+
+The translation worker does not download packages automatically. Install them explicitly while online:
+
+```powershell
+uv run python scripts\install_argos_package.py ja en
+```
+
+Replace `ja en` with the source and target language codes. Check available packages with:
+
+```powershell
+uv run python -c "import argostranslate.package as p; print([(x.from_code, x.to_code) for x in p.get_available_packages()])"
+```
+
+After installation, the translation worker works offline for installed language pairs. Argos may support a route through an intermediate language when a direct package is not installed.
+
+## Translation settings
+
+Open the gear button in the toolbar to configure translation:
+
+- **Local models**: install the selected source → target Argos package on demand, and see installed pairs. Requires internet only while installing.
+- **OpenAI-compatible**: set endpoint, model, and API key; requests go to the configured cloud endpoint.
+- **LibreTranslate**: set endpoint and optional API key; requests go to the configured server.
+
+Settings are saved to the Tauri app config directory. API keys are stored per provider in the OS keychain (Windows Credential Manager on Windows), never in the settings file. Clearing a key field removes that provider's key. Local packages remain the default.
+
+## Current workflow
+
+1. Set source and target languages, then pick **Live** or **One-shot** in the floating toolbar.
+2. Click **Select area**; the captured frame is used only to pick a region, and the toolbar hides.
+3. Drag over the text. **Live** keeps the overlay transparent and refreshes translations in place; **One-shot** translates once over the frozen region. Press **Esc** to cancel picking.
+4. The rest of the overlay is click-through. Use **Stop live** / **Clear** to remove the overlay. Close hides the toolbar to the tray; quit from the tray.
+
+The app captures the primary monitor only. Coordinates are monitor-local physical pixels and map to the overlay window at the monitor's DPI.
+
+## Worker protocol
+
+Each worker runs as one persistent process and accepts newline-delimited JSON requests (`warm`, `ocr`, `translate`), printing one JSON response line per request. The selected language pair is warmed before capture is enabled; diagnostic output belongs on stderr.
+
+## Known limitations in Sprint 1
+
+- System tray is implemented (Open / Quit); global shortcut is not implemented yet.
+- Primary monitor only; no monitor picker or multi-monitor union coordinate space.
+- OCR source language is selected manually. The UI exposes the initial PaddleOCR language families; several Latin-script languages share PaddleOCR's Latin recognition model.
+- PaddleOCR models are downloaded on first OCR initialization unless already cached. Pre-download/cache models before using the app offline.
+- Argos requires the relevant language packages to be installed before offline translation.
+- A uv-managed Python environment is expected during development. Production builds should bundle each worker as a Tauri sidecar (PyInstaller) and ship model packages separately.
+
+## Implementation plan and status
+
+See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the full milestone plan, architecture decisions, acceptance criteria, native OCR evaluation gate, and immediate next tasks. See [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md) for an explicit list of what is implemented versus still pending.
+
+The next engineering step is to validate this baseline locally, then introduce an OCR provider boundary while keeping the current Python worker as the known-good reference. Native Rust OCR is a planned migration, not included in this Sprint 1 source yet.
+
+## Licensing note
+
+Review PaddleOCR, PaddlePaddle, Argos Translate, language-package, XCap, and model licenses before distributing the application or model weights.

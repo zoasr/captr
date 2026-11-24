@@ -1,0 +1,6 @@
+# Python 3.10 recommended for the pinned PaddlePaddle CPU build.
+numpy==1.26.4
+paddlepaddle==2.6.2
+paddleocr==2.10.0
+argostranslate==1.9.6
+Pillow>=10.0,<12

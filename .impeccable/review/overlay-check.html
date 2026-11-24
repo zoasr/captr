@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Captr overlay check</title>
+    <link rel="stylesheet" href="../../src/styles.css" />
+    <style>
+      body { margin: 0; background: #6b7280; }
+      .frame { width: 1000px; height: 600px; position: relative; overflow: hidden; }
+      .paper { position: absolute; inset: 0; background: #f4f1e8; }
+      .dark { position: absolute; left: 0; right: 0; top: 55%; bottom: 0; background: #101216; }
+      .source { position: absolute; left: 6%; top: 25%; width: 70%; font-size: 22px; color: #1a1a1a; line-height: 1.5; }
+      .source.dark-source { top: 62%; color: #e8edf5; }
+    </style>
+  </head>
+  <body>
+    <div class="frame">
+      <div class="paper"></div><div class="dark"></div>
+      <div class="source">原文の一行がここにあります。</div>
+      <div class="source dark-source">暗い背景の上の原文です。</div>
+      <div class="overlay" style="position: absolute; inset: 0">
+        <div class="overlay-region" style="left: 6%; top: 20%; width: 70%; height: 60%">
+          <div class="translation-chip on-light" id="light" style="left: 0; top: 8%; width: 60%; --box-h: 12cqh">Dark ink on a light ground, same geometry.</div>
+          <div class="translation-chip" id="dark" style="left: 0; top: 42%; width: 60%; --box-h: 12cqh">Paper ink on a dark ground, same geometry.</div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
