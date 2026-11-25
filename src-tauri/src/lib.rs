@@ -434,7 +434,10 @@ fn call_worker(worker: &Worker, payload: serde_json::Value) -> Result<serde_json
     match call_worker_once(worker, &payload) {
         Ok(response) => Ok(response),
         Err(error) => {
-            if worker.is_dead() {
+            // The translation worker exits on a language-pair switch so the OS
+            // reclaims the previous model's memory; retry in a fresh process
+            // even if try_wait has not reaped it yet.
+            if worker.is_dead() || error == "Worker exited unexpectedly" {
                 worker.restart()?;
                 call_worker_once(worker, &payload)
             } else {

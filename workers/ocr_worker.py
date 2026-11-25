@@ -1,14 +1,18 @@
 import base64
 import io
 import json
+import os
 import sys
 import uuid
 from contextlib import redirect_stdout
+
+from memory_guard import exceeds_limit
 
 import numpy as np
 from PIL import Image
 from paddleocr import PaddleOCR
 
+sys.stdin.reconfigure(encoding="utf-8")
 sys.stdout.reconfigure(encoding="utf-8")
 
 OCR_LANGS = {
@@ -18,6 +22,7 @@ OCR_LANGS = {
     "hi": "devanagari", "tr": "latin"
 }
 ENGINES = {}
+MEMORY_LIMIT_MB = int(os.environ.get("SCREEN_TRANSLATOR_OCR_MEMORY_MB", "1536"))
 
 
 def engine_for(language):
@@ -26,6 +31,7 @@ def engine_for(language):
         raise ValueError(f"OCR language '{language}' is not configured in this build.")
     if engine_language not in ENGINES:
         with redirect_stdout(sys.stderr):
+            # ponytail: keep the classifier loaded — without it PaddleOCR logs to fd 1 and breaks NDJSON; recognize() passes cls=False.
             ENGINES[engine_language] = PaddleOCR(
                 use_angle_cls=True, lang=engine_language, show_log=False
             )
@@ -44,7 +50,7 @@ def recognize(request):
     crop = image.crop((x, y, right, bottom))
     with redirect_stdout(sys.stderr):
         results = engine_for(request.get("sourceLanguage", "en")).ocr(
-            np.array(crop), cls=True
+            np.array(crop), cls=False
         )
     blocks = []
     for line in (results[0] if results and results[0] else []):
@@ -83,6 +89,9 @@ def main():
         except Exception as exc:
             response = json.dumps({"error": str(exc)})
         print(response, flush=True)
+        if exceeds_limit(MEMORY_LIMIT_MB):
+            print("Memory cap reached; exiting for restart", file=sys.stderr)
+            break
 
 
 if __name__ == "__main__":
