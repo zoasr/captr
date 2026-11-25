@@ -10,10 +10,10 @@ A Windows-first, cross-platform desktop utility that lets a user select a screen
 |---|---|---|
 | Desktop shell | Tauri 2 | Small native shell with Rust integration and web UI |
 | UI | React + TypeScript + Vite | Fast iteration for selection, settings, and overlay controls |
-| Native core | Rust | Capture, window lifecycle, coordinates, process orchestration, and future in-process OCR |
+| Native core | Rust | Capture, window lifecycle, coordinates, and OCR subprocess orchestration |
 | Screen capture | XCap initially | Existing primary-monitor capture vertical slice |
-| OCR (current) | PaddleOCR Python worker | Working prototype and accuracy baseline |
-| OCR (target) | Rust provider backed by ONNX Runtime | Remove Python/Paddle runtime from OCR after benchmarking |
+| OCR (current) | `ppocr-rs` worker backed by ONNX Runtime | Native OCR migration; keeps the crash-isolation subprocess boundary |
+| OCR (historical) | PaddleOCR Python worker | Accuracy baseline; no longer in the OCR path |
 | Translation | Argos Translate Python worker | Keep translation migration separate; offline package-based translation |
 | IPC | JSON over stdin/stdout for workers | Simple process boundary; stdout reserved for machine-readable response |
 | Initial target | Windows | Validate one packaging/runtime path before expanding |
@@ -101,13 +101,13 @@ Record:
 **Native OCR exit gate:** do not replace the current Python provider until the native candidate meets the required language coverage and has no unacceptable accuracy or latency regression on the fixture set.
 
 ### M4 — Integrate native OCR
-- [ ] Implement the selected engine as another `OcrProvider`
-- [ ] Load the inference session once and reuse it; do not reload model files for every request
-- [ ] Keep inference off the UI thread
+- [x] Implement the selected engine in the OCR worker (`src-tauri/src/ocr.rs`)
+- [x] Load the inference session once and reuse it; do not reload model files for every request
+- [x] Keep inference off the UI thread
 - [ ] Run Python and native providers side by side during evaluation
-- [ ] Make native OCR the default only after the M3 exit gate passes
-- [ ] Remove PaddleOCR/PaddlePaddle from the application runtime after native parity is accepted
-- [ ] Retain Python only for Argos translation
+- [x] Make native OCR the default after user-approved accuracy/coverage tradeoffs
+- [x] Remove PaddleOCR/PaddlePaddle from the application runtime after native migration
+- [x] Retain Python only for Argos translation
 
 ### M5 — Real desktop overlay
 - [x] Add a dedicated transparent, always-on-top overlay window

@@ -1,3 +1,5 @@
+mod ocr;
+
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use image::{DynamicImage, ImageFormat};
 use keyring::Entry;
@@ -362,13 +364,23 @@ fn spawn_child_process(script: &str) -> Result<ChildProcess, String> {
         .join("..")
         .join("workers")
         .join(script);
-    let mut child = Command::new(python_executable())
-        .arg(script_path)
+    let mut command = if script == "ocr_worker.rs" {
+        let executable = std::env::current_exe()
+            .map_err(|e| format!("Could not resolve app executable: {e}"))?;
+        let mut command = Command::new(executable);
+        command.arg("--ocr-worker");
+        command
+    } else {
+        let mut command = Command::new(python_executable());
+        command.arg(script_path);
+        command
+    };
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Could not start Python worker: {e}. Check SCREEN_TRANSLATOR_PYTHON."))?;
+        .map_err(|e| format!("Could not start worker: {e}. Check SCREEN_TRANSLATOR_PYTHON for Python workers."))?;
     let stdout = BufReader::new(
         child.stdout.take().ok_or("Worker stdout is unavailable")?,
     );
@@ -1111,6 +1123,10 @@ fn get_status(state: State<'_, StatusState>) -> WorkerStatus {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if std::env::args().any(|argument| argument == "--ocr-worker") {
+        ocr::run_worker();
+        return;
+    }
     tauri::Builder::default()
         .setup(|app| {
             app.manage(SessionState::default());
@@ -1122,7 +1138,7 @@ pub fn run() {
             set_status(&handle, &status, true, "starting", "Starting OCR worker");
             set_status(&handle, &status, false, "starting", "Starting translation worker");
             let workers = Workers {
-                ocr: spawn_worker("ocr_worker.py", &handle, &status, true)?,
+                ocr: spawn_worker("ocr_worker.rs", &handle, &status, true)?,
                 translation: spawn_worker("translation_worker.py", &handle, &status, false)?,
             };
             app.manage(workers.clone());
