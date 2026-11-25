@@ -645,6 +645,116 @@ fn is_blank_signature(signature: &[u8]) -> bool {
     signature.iter().all(|&value| value < 8)
 }
 
+#[derive(Clone, Copy)]
+struct BoxBounds {
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
+}
+
+impl BoxBounds {
+    fn of(block: &OcrBlock) -> Option<Self> {
+        let (first, rest) = block.polygon.split_first()?;
+        let mut bounds = Self {
+            left: first[0],
+            top: first[1],
+            right: first[0],
+            bottom: first[1],
+        };
+        for point in rest {
+            bounds.left = bounds.left.min(point[0]);
+            bounds.top = bounds.top.min(point[1]);
+            bounds.right = bounds.right.max(point[0]);
+            bounds.bottom = bounds.bottom.max(point[1]);
+        }
+        Some(bounds)
+    }
+
+    fn width(self) -> f32 {
+        (self.right - self.left).max(1.0)
+    }
+
+    fn height(self) -> f32 {
+        (self.bottom - self.top).max(1.0)
+    }
+}
+
+fn normalize_ocr_text(text: &str) -> String {
+    text.chars()
+        .filter(|character| !character.is_control() && *character != '\u{200b}')
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn lines_follow(last: BoxBounds, next: BoxBounds) -> bool {
+    let gap = next.top - last.bottom;
+    let overlap = last.right.min(next.right) - last.left.max(next.left);
+    let height = last.height().max(next.height());
+    let ratio = next.height() / last.height();
+    gap >= -height * 0.35
+        && gap <= height * 0.8
+        && overlap >= last.width().min(next.width()) * 0.4
+        && (0.5..=2.0).contains(&ratio)
+}
+
+// ponytail: merge OCR lines that stack in one column so the translator sees sentences
+// instead of fragments. Swap in a layout model if this ever misgroups columns.
+fn group_ocr_blocks(result: OcrResult) -> OcrResult {
+    let mut lines = result
+        .blocks
+        .into_iter()
+        .filter_map(|mut block| {
+            block.text = normalize_ocr_text(&block.text);
+            if block.confidence < 0.3 || !block.text.chars().any(char::is_alphanumeric) {
+                return None;
+            }
+            let bounds = BoxBounds::of(&block)?;
+            Some((block, bounds))
+        })
+        .collect::<Vec<_>>();
+    lines.sort_by(|a, b| a.1.top.total_cmp(&b.1.top).then(a.1.left.total_cmp(&b.1.left)));
+
+    let mut groups: Vec<(OcrBlock, BoxBounds, BoxBounds)> = Vec::new();
+    for (block, bounds) in lines {
+        let target = groups
+            .iter()
+            .rposition(|(_, _, last)| lines_follow(*last, bounds));
+        if let Some(index) = target {
+            let (group, union, last) = &mut groups[index];
+            group.text.push(' ');
+            group.text.push_str(&block.text);
+            group.confidence = group.confidence.min(block.confidence);
+            union.left = union.left.min(bounds.left);
+            union.top = union.top.min(bounds.top);
+            union.right = union.right.max(bounds.right);
+            union.bottom = union.bottom.max(bounds.bottom);
+            *last = bounds;
+        } else {
+            groups.push((block, bounds, bounds));
+        }
+    }
+
+    OcrResult {
+        image_width: result.image_width,
+        image_height: result.image_height,
+        blocks: groups
+            .into_iter()
+            .map(|(mut block, union, _)| {
+                block.polygon = vec![
+                    [union.left, union.top],
+                    [union.right, union.top],
+                    [union.right, union.bottom],
+                    [union.left, union.bottom],
+                ];
+                block
+            })
+            .collect(),
+    }
+}
+
 fn recognize_encoded(
     image_base64: String,
     crop_rect: Rect,
@@ -657,7 +767,9 @@ fn recognize_encoded(
         "rect": crop_rect,
         "sourceLanguage": source_language
     }))?;
-    serde_json::from_value(value).map_err(|e| format!("Invalid OCR response: {e}"))
+    let result: OcrResult =
+        serde_json::from_value(value).map_err(|e| format!("Invalid OCR response: {e}"))?;
+    Ok(group_ocr_blocks(result))
 }
 
 fn recognize(
@@ -1209,5 +1321,37 @@ mod tests {
         let json = serde_json::to_string(&StoredSettings::from(&settings)).unwrap();
         assert!(!json.contains("secret"));
         assert!(json.contains("\"provider\":\"local\""));
+    }
+
+    #[test]
+    fn ocr_lines_merge_into_paragraphs() {
+        let block = |id: &str, text: &str, x: f32, y: f32, w: f32, h: f32, confidence: f32| {
+            OcrBlock {
+                id: id.to_owned(),
+                text: text.to_owned(),
+                confidence,
+                polygon: vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]],
+            }
+        };
+        let result = OcrResult {
+            image_width: 400,
+            image_height: 200,
+            blocks: vec![
+                block("a", "Use existing reviews,", 10.0, 10.0, 180.0, 20.0, 0.9),
+                block("b", "testimonials and UGC.", 10.0, 34.0, 180.0, 20.0, 0.9),
+                block("c", "-----", 10.0, 60.0, 40.0, 20.0, 0.9),
+                block("d", "Separate column", 260.0, 10.0, 120.0, 20.0, 0.9),
+                block("e", "noise", 10.0, 100.0, 180.0, 20.0, 0.1),
+            ],
+        };
+        let grouped = group_ocr_blocks(result);
+        assert_eq!(grouped.blocks.len(), 2);
+        assert_eq!(
+            grouped.blocks[0].text,
+            "Use existing reviews, testimonials and UGC."
+        );
+        assert_eq!(grouped.blocks[0].polygon[0], [10.0, 10.0]);
+        assert_eq!(grouped.blocks[0].polygon[2], [190.0, 54.0]);
+        assert_eq!(grouped.blocks[1].text, "Separate column");
     }
 }
