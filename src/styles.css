@@ -573,13 +573,23 @@ button.icon.options.selected {
   position: absolute;
   border: 2px solid #60a5fa;
   background: #3b82f622;
-  box-shadow: 0 0 0 9999px #0006;
+  box-shadow: inset 0 0 0 1px #10121666, 0 0 0 1.5px #101216aa, 0 0 0 9999px #0006;
   pointer-events: none;
 }
 .overlay-region {
   position: absolute;
   container-type: size; /* cqh units on chips resolve to the source box height */
+  overflow: hidden; /* a long translation never paints outside the selected region */
   pointer-events: none;
+}
+/* The capture region's outline, drawn whenever a region is translating or waiting on
+   OCR. Blue reads on documents and UI; the dark halo keeps it visible on white. */
+.region-frame {
+  border: 1.5px solid #93c5fd;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px #101216aa,
+    inset 0 0 0 1px #10121655;
 }
 .region-clip {
   position: absolute;
@@ -592,54 +602,90 @@ button.icon.options.selected {
   pointer-events: none;
   user-select: none;
 }
-/* Interlinear gloss: source line stays put, translation takes the line beneath it. */
-.translation-chip {
-  --gloss-ink: #f7f4ec;
-  --gloss-halo: #101216;
-  --gloss-rule: #f7f4ec;
+/* Two layers, so the capture can never mix with the words: every plate is painted in
+   the plate layer, every translation in the text layer above it. Plates may touch each
+   other; text never does. */
+.plate-layer,
+.text-layer {
   position: absolute;
-  padding: calc(var(--box-h) * 1.04) 0 0;
-  color: var(--gloss-ink);
-  background: none;
-  font-size: clamp(11px, calc(var(--box-h) * 0.62), 20px);
-  line-height: calc(var(--box-h) * 0.72);
-  letter-spacing: -0.01em;
-  -webkit-text-stroke: 1px var(--gloss-halo);
-  paint-order: stroke fill; /* outline sits behind the fill, so it survives a background flip */
-  text-shadow: 0 0 2px var(--gloss-halo), 0 1px 2px var(--gloss-halo);
-  overflow-wrap: anywhere;
+  inset: 0;
   pointer-events: none;
 }
-.translation-chip::before {
-  content: "";
-  position: absolute;
-  top: calc(var(--box-h) * 0.98);
-  left: 0;
-  right: 0;
-  border-top: 1px solid var(--gloss-rule);
-  opacity: 0.75;
+.text-layer {
+  z-index: 1;
 }
-.translation-chip.on-light {
-  --gloss-ink: #101216;
-  --gloss-halo: #f7f4ec;
-  --gloss-rule: #101216;
+.translation-plate {
+  --plate: #101216;
+  position: absolute;
+  min-height: var(--box-h);
+  border-radius: 3px;
+  background: var(--plate);
+  box-shadow: 0 0 0 3px var(--plate);
+  pointer-events: none;
+  animation: plate-settle 220ms cubic-bezier(0.23, 1, 0.32, 1)
+    calc(var(--i, 0) * 35ms) both;
+}
+.translation-chip {
+  --ink: #f7f4ec;
+  position: absolute;
+  display: flex;
+  align-items: center;
+  min-height: var(--box-h);
+  padding: calc(var(--box-h) * 0.08) calc(var(--box-h) * 0.11);
+  color: var(--ink);
+  font-size: clamp(11px, calc(var(--box-h) * 0.6), 30px);
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: plate-settle 220ms cubic-bezier(0.23, 1, 0.32, 1)
+    calc(var(--i, 0) * 35ms) both;
+}
+/* Arabic ink runs tall with its marks; the default leading clips it. */
+.overlay[lang="ar"] .translation-chip {
+  line-height: 1.6;
+}
+@keyframes plate-settle {
+  from {
+    opacity: 0;
+    transform: translateY(-0.12em);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .translation-chip,
+  .translation-plate {
+    animation: none;
+  }
 }
 .overlay-toast {
+  --plate: #101216;
+  --ink: #f7f4ec;
   position: absolute;
   top: 14px;
   left: 50%;
   transform: translateX(-50%);
-  color: #f7f4ec;
-  -webkit-text-stroke: 0.35px #101216;
-  text-shadow: 0 0 2px #101216, 0 1px 2px #101216;
+  padding: 6px 12px;
+  border-radius: 7px;
+  background: var(--plate);
+  color: var(--ink);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
   white-space: nowrap;
   pointer-events: none;
 }
-.error-toast {
-  color: #ffb4a2;
-  -webkit-text-stroke-color: #451a1a;
-  text-shadow: 0 0 2px #451a1a, 0 1px 2px #451a1a;
+.overlay-toast.on-light {
+  --plate: #f7f4ec;
+  --ink: #101216;
+}
+.overlay-toast.error-toast {
+  --ink: #fecaca;
+}
+.overlay-toast.error-toast.on-light {
+  --ink: #7f1d1d;
 }

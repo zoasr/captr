@@ -159,7 +159,7 @@ function chipsFrom(recognized: OcrResult, translated: TranslationResult): Chip[]
   );
   return recognized.blocks.flatMap((block) => {
     const text = byId.get(block.id);
-    if (!text) return [];
+    if (!text || !text.trim()) return [];
     const xs = block.polygon.map((point) => point[0]);
     const ys = block.polygon.map((point) => point[1]);
     const minX = Math.min(...xs);
@@ -808,6 +808,17 @@ function Toolbar() {
   );
 }
 
+function linear(channel: number) {
+  const value = channel / 255;
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+
+function contrastRatio(a: number[], b: number[]) {
+  const y = (rgb: number[]) => 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+  const [high, low] = [y(a), y(b)].sort((left, right) => right - left);
+  return (high + 0.05) / (low + 0.05);
+}
+
 function Overlay() {
   const status = useWorkerStatus();
   const [session, setSession] = useState<OverlaySession | null>(null);
@@ -816,13 +827,13 @@ function Overlay() {
   const [chips, setChips] = useState<Chip[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [tops, setTops] = useState<number[] | null>(null);
   const [liveActive, setLiveActive] = useState(false);
   const [latency, setLatency] = useState<number | null>(null);
   const liveRef = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const chipRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const plateRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const imageUrl = useMemo(
     () => (session ? `data:image/png;base64,${session.capture.imageBase64}` : ""),
@@ -847,7 +858,9 @@ function Overlay() {
     };
   }, [session, imageUrl]);
 
-  const lightLines = useMemo(() => {
+  // Each plate is the average colour of the pixels it covers, nudged away from its ink
+  // until the pair clears 7:1. On paper it is the paper; on media it is a subtitle bar.
+  const plateTones = useMemo(() => {
     const pixels = liveActive ? livePixels : capturePixels;
     if (!chips || !selection || !pixels) return [];
     const { width, height, data } = pixels;
@@ -859,37 +872,91 @@ function Overlay() {
       );
       const y = Math.round(
         ((inCrop ? 0 : selection.y) +
-          ((chip.top + chip.height * 0.9) / 100) * (inCrop ? 1 : selection.height)) *
+          ((chip.top + chip.height * 0.12) / 100) * (inCrop ? 1 : selection.height)) *
           height,
       );
-      if (x >= width || y >= height) return false;
+      if (x >= width || y >= height) return { plate: "#101216", ink: "#f7f4ec" };
       const sampleWidth = Math.min(
         Math.max(1, Math.round((chip.width / 100) * (inCrop ? 1 : selection.width) * width)),
         width - x,
       );
       const sampleHeight = Math.min(
-        Math.max(1, Math.round((chip.height / 100) * (inCrop ? 1 : selection.height) * height)),
+        Math.max(1, Math.round(((chip.height * 0.76) / 100) * (inCrop ? 1 : selection.height) * height)),
         height - y,
       );
-      let luminance = 0;
+      // The median of the pixels, not the mean: the source glyphs must not tint the plate.
+      const histogram = [
+        new Uint32Array(256),
+        new Uint32Array(256),
+        new Uint32Array(256),
+      ];
       let count = 0;
       for (let row = 0; row < sampleHeight; row += 2) {
         for (let column = 0; column < sampleWidth; column += 2) {
           const index = ((y + row) * width + x + column) * 4;
-          luminance += 0.2126 * data[index] + 0.7152 * data[index + 1] + 0.0722 * data[index + 2];
+          histogram[0][data[index]] += 1;
+          histogram[1][data[index + 1]] += 1;
+          histogram[2][data[index + 2]] += 1;
           count += 1;
         }
       }
-      return count > 0 && luminance / count > 150;
+      const median = (bins: Uint32Array) => {
+        let seen = 0;
+        for (let value = 0; value < 256; value += 1) {
+          seen += bins[value];
+          if (seen * 2 >= count) return value;
+        }
+        return 0;
+      };
+      const surface = [median(histogram[0]), median(histogram[1]), median(histogram[2])];
+      const luminance = 0.2126 * surface[0] + 0.7152 * surface[1] + 0.0722 * surface[2];
+      const light = luminance > 150;
+      // Light surfaces stay exactly as sampled (invisible); dark and mid tones are pushed
+      // toward black for light ink. Either way the pair is pushed until it clears 7:1.
+      const target = light ? 255 : 0;
+      const ink = light ? [16, 18, 22] : [247, 244, 236];
+      let amount = light ? 0 : 0.5;
+      let plate = surface.map((channel) => Math.round(channel + (target - channel) * amount));
+      while (amount < 0.9 && contrastRatio(plate, ink) < 7) {
+        amount = Math.min(0.9, amount + 0.08);
+        plate = surface.map((channel) => Math.round(channel + (target - channel) * amount));
+      }
+      return {
+        plate: `rgb(${plate[0]}, ${plate[1]}, ${plate[2]})`,
+        ink: light ? "#101216" : "#f7f4ec",
+      };
     });
   }, [capturePixels, chips, liveActive, livePixels, selection]);
+
+  // Status text floats over the top of the screen, so it borrows its tone from there.
+  const lightToast = useMemo(() => {
+    if (!capturePixels) return false;
+    const { width, height, data } = capturePixels;
+    const dpr = window.devicePixelRatio || 1;
+    const x = Math.round(width / 2 - 260 * dpr);
+    const y = Math.round(6 * dpr);
+    const sampleWidth = Math.min(Math.round(520 * dpr), width);
+    const sampleHeight = Math.min(Math.round(40 * dpr), height);
+    let luminance = 0;
+    let count = 0;
+    for (let row = 0; row < sampleHeight; row += 2) {
+      for (let column = 0; column < sampleWidth; column += 2) {
+        const px = x + column;
+        const py = y + row;
+        if (px < 0 || py < 0 || px >= width || py >= height) continue;
+        const index = (py * width + px) * 4;
+        luminance += 0.2126 * data[index] + 0.7152 * data[index + 1] + 0.0722 * data[index + 2];
+        count += 1;
+      }
+    }
+    return count > 0 && luminance / count > 150;
+  }, [capturePixels]);
 
   useEffect(() => {
     function apply(payload: OverlaySession) {
       setSession(payload);
       setDragStart(null);
       setChips(null);
-      setTops(null);
       setBusy(false);
       setError("");
       setLatency(null);
@@ -932,7 +999,6 @@ function Overlay() {
         if (!liveRef.current) return;
         setError("");
         setLatency(payload.latencyMs);
-        setTops(null);
         setChips(chipsFrom(payload.recognized, payload.translated));
         void pixelsFromDataUrl(`data:image/png;base64,${payload.imageBase64}`).then((pixels) => {
           if (liveRef.current) setLivePixels(pixels);
@@ -947,38 +1013,32 @@ function Overlay() {
     return () => unlisteners.forEach((fn) => fn());
   }, []);
 
-  // Collide gloss bands only: the source band is padding, not an obstacle.
+  // Fit each translation into its source box. 11px is the legibility floor; anything
+  // still taller stays anchored to its own line and is clipped by the region instead
+  // of cascading down over the next paragraph.
   useLayoutEffect(() => {
     const region = regionRef.current;
-    if (!chips || !selection || !region) return;
-    const width = region.clientWidth;
-    const height = region.clientHeight;
-    if (!width || !height) return;
-    const order = chips
-      .map((_, index) => index)
-      .sort((a, b) => chips[a].top - chips[b].top || chips[a].left - chips[b].left);
-    const placed: { left: number; right: number; bottom: number }[] = [];
-    const next = chips.map((chip) => chip.top);
-    for (const index of order) {
+    if (!chips || !region) return;
+    const regionHeight = region.clientHeight;
+    if (!regionHeight) return;
+    chips.forEach((chip, index) => {
       const element = chipRefs.current[index];
-      const chip = chips[index];
-      if (!element) continue;
-      const left = (chip.left / 100) * width;
-      const right = left + element.offsetWidth;
-      const pad = 1.04 * (chip.height / 100) * height;
-      let top = (chip.top / 100) * height;
-      for (const other of placed) {
-        if (left < other.right && right > other.left && top + pad < other.bottom) {
-          top = other.bottom + 4 - pad;
-        }
+      if (!element) return;
+      element.style.fontSize = "";
+      const boxHeight = (chip.height / 100) * regionHeight;
+      let size = parseFloat(getComputedStyle(element).fontSize);
+      while (size > 11 && element.getBoundingClientRect().height > boxHeight + 1) {
+        size = Math.max(11, size - 1);
+        element.style.fontSize = `${size}px`;
       }
-      placed.push({ left, right, bottom: top + element.offsetHeight });
-      next[index] = (top / height) * 100;
-    }
-    setTops((previous) =>
-      previous && previous.every((value, index) => value === next[index]) ? previous : next,
-    );
-  }, [chips, selection]);
+    });
+    // Plate height follows the settled text line, so the ink never leaves its layer.
+    chips.forEach((_, index) => {
+      const element = chipRefs.current[index];
+      const plate = plateRefs.current[index];
+      if (element && plate) plate.style.height = `${element.offsetHeight}px`;
+    });
+  }, [chips, plateTones]);
 
   function pointerPosition(event: React.PointerEvent): Point {
     const bounds = stageRef.current!.getBoundingClientRect();
@@ -1044,7 +1104,6 @@ function Overlay() {
       liveRef.current = true;
       setLiveActive(true);
       setChips(null);
-      setTops(null);
       setLatency(null);
       setSession((current) => (current ? { ...current, live: true } : current));
     } catch (e) {
@@ -1075,7 +1134,6 @@ function Overlay() {
           targetLanguage,
           translationConfig,
         });
-        setTops(null);
         setChips(chipsFrom(recognized, translated));
         await invoke("end_overlay", { hide: false });
       }
@@ -1085,25 +1143,49 @@ function Overlay() {
     setBusy(false);
   }
 
+  const plateElements = (chips ?? []).map((chip, index) => (
+    <div
+      className="translation-plate"
+      key={index}
+      ref={(element) => {
+        plateRefs.current[index] = element;
+      }}
+      style={
+        {
+          left: `${chip.left}%`,
+          top: `${chip.top}%`,
+          width: `${chip.width}%`,
+          "--box-h": `${chip.height}cqh`,
+          "--i": index,
+          "--plate": plateTones[index]?.plate,
+        } as CSSProperties
+      }
+    />
+  ));
   const chipElements = (chips ?? []).map((chip, index) => (
     <div
-      className={`translation-chip${lightLines[index] ? " on-light" : ""}`}
+      className="translation-chip"
       key={index}
+      dir="auto"
       ref={(element) => {
         chipRefs.current[index] = element;
       }}
       style={
         {
           left: `${chip.left}%`,
-          top: `${tops?.[index] ?? chip.top}%`,
+          top: `${chip.top}%`,
           width: `${chip.width}%`,
           "--box-h": `${chip.height}cqh`,
+          "--i": index,
+          "--ink": plateTones[index]?.ink,
         } as CSSProperties
       }
     >
       {chip.text}
     </div>
   ));
+  const plateLayer = <div className="plate-layer">{plateElements}</div>;
+  const textLayer = <div className="text-layer">{chipElements}</div>;
 
   const phase = [status?.ocr.detail, status?.translation.detail].filter(Boolean).join(" · ");
   const toastText =
@@ -1148,6 +1230,10 @@ function Overlay() {
         </div>
       )}
 
+      {session && selection && !dragStart && (chips || busy || liveActive) && (
+        <div className="overlay-region region-frame" style={regionStyle} />
+      )}
+
       {session && !session.live && chips && selection && (
         <div className="overlay-region" ref={regionRef} style={regionStyle}>
           <div className="region-clip">
@@ -1164,18 +1250,24 @@ function Overlay() {
               }}
             />
           </div>
-          {chipElements}
+          {plateLayer}
+          {textLayer}
         </div>
       )}
 
       {session && liveActive && chips && selection && (
         <div className="overlay-region live-region" ref={regionRef} style={regionStyle}>
-          {chipElements}
+          {plateLayer}
+          {textLayer}
         </div>
       )}
 
       {(busy || error || !chips || liveActive) && (
-        <div className={error ? "overlay-toast error-toast" : "overlay-toast"}>{toastText}</div>
+        <div
+          className={`overlay-toast${error ? " error-toast" : ""}${lightToast ? " on-light" : ""}`}
+        >
+          {toastText}
+        </div>
       )}
     </div>
   );
