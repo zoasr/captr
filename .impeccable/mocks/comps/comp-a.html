@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Comp A — Glass Capsule</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 12px/1.5 system-ui, sans-serif; color: #e8edf5; background: #090d15; }
+  .desk { position: relative; width: 1200px; height: 700px; margin: 0 auto; overflow: hidden;
+    background: radial-gradient(900px 500px at 20% 10%, #1b2434, #090d15 70%); }
+  .doc { position: absolute; left: 60px; top: 60px; width: 720px; height: 560px; padding: 40px;
+    background: #f7f4ec; box-shadow: 0 30px 80px #000a; }
+  .line { height: 8px; border-radius: 2px; background: #1a1a1a; opacity: .72; margin: 0 0 18px; }
+  .w70 { width: 70%; } .w55 { width: 55%; } .w88 { width: 88%; } .w40 { width: 40%; }
+  .ink { position: relative; margin: 6px 0 30px; padding: 12px 8px 8px; background: #f7f4ec; color: #101216;
+    font-weight: 600; letter-spacing: -.01em; border-bottom: 1px solid #101216; }
+  .ink.dark { background: #101216; color: #f7f4ec; border-color: #f7f4ec; }
+  .caption { position: absolute; left: 60px; bottom: 22px; color: #71829c; font-size: 11px; letter-spacing: .04em; }
+  .island { position: absolute; right: 34px; border-radius: 22px; border: 1px solid #ffffff1f;
+    background: linear-gradient(155deg, #25334bcf, #0c1420e8);
+    box-shadow: inset 0 1px 0 #ffffff2b, 0 18px 44px -12px #000c, 0 0 0 1px #0006;
+    -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); }
+  .island::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: radial-gradient(130% 90% at 22% -30%, #ffffff24, transparent 62%); }
+  .glow { position: absolute; inset: -30%; filter: blur(18px) contrast(7); pointer-events: none; overflow: hidden; border-radius: inherit; }
+  .glow i { position: absolute; border-radius: 999px; }
+  .glow i:first-child { width: 46%; aspect-ratio: 1; background: #3b82f6; left: 6%; top: -22%; }
+  .glow i:last-child { width: 42%; aspect-ratio: 1; background: #7c3aed; right: 2%; bottom: -30%; }
+  .pill { top: 140px; width: 300px; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+  .full { top: 250px; width: 340px; height: 128px; padding: 14px 14px 10px; }
+  .row { position: relative; display: flex; align-items: center; gap: 7px; z-index: 1; }
+  .row + .row { margin-top: 12px; }
+  .grip { width: 12px; height: 16px; display: flex; flex-wrap: wrap; gap: 4px; align-content: center; }
+  .grip span { width: 3px; height: 3px; border-radius: 50%; background: #71829c; }
+  .sel { height: 28px; flex: 1; border: 1px solid #ffffff1a; border-radius: 9px; background: #0006; position: relative; }
+  .sel::after { content: ""; position: absolute; right: 8px; top: 11px; width: 5px; height: 5px;
+    border-right: 1px solid #71829c; border-bottom: 1px solid #71829c; transform: rotate(45deg); }
+  .arrow { color: #71829c; }
+  .seg { display: flex; height: 26px; padding: 3px; border: 1px solid #ffffff1a; border-radius: 10px; background: #0006; }
+  .seg b { width: 46px; text-align: center; line-height: 20px; font-size: 10px; color: #9fb0c8; font-weight: 600; }
+  .seg b.on { color: #fff; border-radius: 8px; background: linear-gradient(#5b9cff, #2c66d4); box-shadow: inset 0 1px 0 #ffffff59; }
+  .btn { height: 28px; border-radius: 9px; border: 1px solid #ffffff1a; background: #ffffff0a; flex: 0 0 auto; }
+  .btn.primary { flex: 1; border-color: #ffffff33; background: linear-gradient(#5b9cff, #2c66d4);
+    box-shadow: 0 6px 18px -6px #5b9cff, inset 0 1px 0 #ffffff61; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 8px #4ade80aa; }
+  .dot.live { background: #5b9cff; box-shadow: 0 0 8px #5b9cffcc; }
+  .icon { width: 10px; height: 10px; border: 1px solid #9fb0c8; border-radius: 2px; }
+  .status { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); height: 24px; width: 250px;
+    border: 1px solid #ffffff1a; border-radius: 12px; background: #0008; display: flex; align-items: center;
+    justify-content: space-between; padding: 0 10px; font-size: 9px; color: #9fb0c8; z-index: 1; }
+  .chip { height: 14px; padding: 0 6px; border-radius: 999px; border: 1px solid #ffffff1a; }
+</style>
+</head>
+<body>
+<div class="desk">
+  <div class="doc">
+    <div class="line w70"></div><div class="line w88"></div><div class="line w55"></div>
+    <div class="ink">original line stays visible — translation lands on sampled paper</div>
+    <div class="line w70"></div>
+    <div class="ink dark">dark ground: the plate becomes the subtitle bar, never a chrome chip</div>
+    <div class="line w40"></div><div class="line w70"></div><div class="line w55"></div>
+  </div>
+
+  <div class="island pill">
+    <span class="grip"><span></span><span></span><span></span><span></span></span>
+    <div class="sel"></div><span class="arrow">→</span><div class="sel"></div>
+    <div class="sel" style="flex:0 0 52px"></div>
+    <button class="btn primary"></button><button class="btn"></button><button class="btn"></button>
+    <span class="dot"></span>
+  </div>
+
+  <div class="island full">
+    <div class="glow"><i></i><i></i></div>
+    <div class="row"><span class="grip"><span></span><span></span><span></span><span></span></span>
+      <div class="sel"></div><span class="arrow">→</span><div class="sel"></div><button class="btn"></button></div>
+    <div class="row"><div class="seg"><b class="on">LIVE</b><b>ONCE</b></div><button class="btn"></button>
+      <button class="btn primary"></button><button class="btn"></button></div>
+    <div class="status"><span><span class="dot live" style="display:inline-block;width:6px;height:6px"></span> LIVE</span>
+      <span><span class="chip">OCR</span><span class="chip">TR</span></span></div>
+  </div>
+  <div class="caption">COMP A — GLASS CAPSULE · spring pill → full card · ink overlay unchanged</div>
+</div>
+</body>
+</html>

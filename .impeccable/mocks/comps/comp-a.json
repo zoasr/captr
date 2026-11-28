@@ -1,0 +1,11 @@
+{
+  "id": "comp-a",
+  "label": "Glass Capsule",
+  "source": "image credential failed; drawn wireframe fallback",
+  "prompt": "A dark floating desktop toolbar in the style of an iOS Dynamic Island: one compact frosted-glass capsule with 22px rounded corners, near-black translucent surface with a hairline white top specular highlight, soft electric-blue-to-violet blurred goo glow behind the capsule, grip dots, two language dropdown shapes, a segmented Live/Once control with a bright blue sliding pill, one saturated blue primary action, tiny status dots. Mock desktop with ink plates behind. No readable text.",
+  "thesis": "A single capsule carries every control; the goo glow makes the island feel alive while the ink overlay stays untouched.",
+  "materials": ["22px glass", "top specular hairline", "blue→violet goo glow", "sliding segmented pill"],
+  "viewport": ["300×48 pill docked right", "340×128 full card on hover", "ink plate over captured document"],
+  "risk": "Glow can grow into decoration; keep it behind the glass and below 0.55 opacity.",
+  "approved": false
+}

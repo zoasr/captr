@@ -1,0 +1,15 @@
+{
+  "id": "comp-b",
+  "label": "Ink Console",
+  "source": "image credential failed; drawn wireframe fallback",
+  "prompt": "A dark floating desktop toolbar reinterpreted as a precision instrument console: matte near-black bar, hairline cool-gray borders, 14px radius, no colored glow, compact ivory micro typography, a single electric-blue accent reserved for the primary action, two slim segmented toggles, tiny status readout blocks. Mock desktop with ink plates behind. No readable text.",
+  "thesis": "The toolbar becomes an instrument panel: legible, quiet, and closer in material to the ink surface than to a toy island.",
+  "materials": ["matte near-black", "hairline #3a4658 borders", "one blue accent", "micro uppercase labels"],
+  "viewport": ["300×48 pill docked right", "340×260 console with fields", "ink plate over captured document"],
+  "risk": "Lowest surprise but least dynamic; the spring morph must carry the animation budget.",
+  "approved": true,
+  "approvedAt": "2026-11-28",
+  "approvedBy": "user",
+  "supersededBy": "sileo-card / status-reactive",
+  "supersededAt": "2026-11-28"
+}

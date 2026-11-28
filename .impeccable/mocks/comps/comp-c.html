@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Comp C — Split Lobe</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 12px/1.5 system-ui, sans-serif; color: #e8edf5; background: #090d15; }
+  .desk { position: relative; width: 1200px; height: 700px; margin: 0 auto; overflow: hidden;
+    background: radial-gradient(900px 500px at 20% 10%, #1b2434, #090d15 70%); }
+  .doc { position: absolute; left: 60px; top: 60px; width: 720px; height: 560px; padding: 40px;
+    background: #f7f4ec; box-shadow: 0 30px 80px #000a; }
+  .line { height: 8px; border-radius: 2px; background: #1a1a1a; opacity: .72; margin: 0 0 18px; }
+  .w70 { width: 70%; } .w55 { width: 55%; } .w88 { width: 88%; } .w40 { width: 40%; }
+  .ink { position: relative; margin: 6px 0 30px; padding: 12px 8px 8px; background: #f7f4ec; color: #101216;
+    font-weight: 600; border-bottom: 1px solid #101216; }
+  .ink.dark { background: #101216; color: #f7f4ec; border-color: #f7f4ec; }
+  .caption { position: absolute; left: 60px; bottom: 22px; color: #71829c; font-size: 11px; letter-spacing: .04em; }
+  .lobe { position: absolute; border-radius: 22px; border: 1px solid #ffffff1f; z-index: 2;
+    background: linear-gradient(155deg, #25334bd9, #0c1420ec);
+    box-shadow: inset 0 1px 0 #ffffff2b, 0 18px 40px -12px #000d;
+    -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); }
+  .lobe.control { right: 70px; width: 260px; padding: 12px; }
+  .lobe.status { right: 34px; width: 56px; }
+  .merged { top: 150px; }
+  .merged .lobe.control { height: 48px; display: flex; align-items: center; gap: 7px; }
+  .merged .lobe.status { top: 6px; height: 36px; display: grid; place-items: center; }
+  .neck { position: absolute; z-index: 1; width: 60px; height: 30px; right: 54px; top: 166px;
+    background: #3b82f6; border-radius: 999px; filter: blur(12px) contrast(8); opacity: .8; }
+  .expanded { top: 280px; }
+  .expanded .lobe.control { height: 150px; }
+  .expanded .lobe.status { top: 0; height: 48px; display: grid; place-items: center; }
+  .neck2 { position: absolute; z-index: 1; width: 50px; height: 28px; right: 56px; top: 288px;
+    background: linear-gradient(90deg, #3b82f6, #7c3aed); border-radius: 999px; filter: blur(12px) contrast(8); opacity: .75; }
+  .row { display: flex; align-items: center; gap: 7px; }
+  .row + .row { margin-top: 10px; }
+  .sel { height: 26px; flex: 1; border: 1px solid #ffffff1a; border-radius: 8px; background: #0006; }
+  .seg { display: flex; height: 24px; border: 1px solid #ffffff1a; border-radius: 8px; background: #0006; }
+  .seg b { width: 44px; line-height: 22px; text-align: center; font-size: 9px; color: #9fb0c8; }
+  .seg b.on { border-radius: 7px; background: linear-gradient(#5b9cff, #2c66d4); color: #fff; }
+  .btn { height: 26px; min-width: 26px; border: 1px solid #ffffff1a; border-radius: 8px; background: #ffffff0a; }
+  .btn.primary { flex: 1; background: linear-gradient(#5b9cff, #2c66d4); border-color: #ffffff33; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 8px #4ade80aa; }
+  .dot.live { background: #5b9cff; box-shadow: 0 0 12px #5b9cff; }
+  .orbit { width: 18px; height: 18px; border: 1px solid #5b9cff; border-radius: 50%; }
+</style>
+</head>
+<body>
+<div class="desk">
+  <div class="doc">
+    <div class="line w70"></div><div class="line w88"></div><div class="line w55"></div>
+    <div class="ink">interlinear ink on paper: the overlay never joins the glow</div>
+    <div class="line w70"></div>
+    <div class="ink dark">status lobe carries state, not decoration</div>
+    <div class="line w40"></div><div class="line w70"></div><div class="line w55"></div>
+  </div>
+
+  <div class="merged">
+    <div class="neck"></div>
+    <div class="lobe control"><div class="sel"></div><span style="color:#71829c">→</span><div class="sel"></div>
+      <div class="sel" style="flex:0 0 46px"></div><button class="btn primary"></button><button class="btn"></button></div>
+    <div class="lobe status"><span class="dot"></span></div>
+  </div>
+
+  <div class="expanded">
+    <div class="neck2"></div>
+    <div class="lobe control">
+      <div class="row"><div class="sel"></div><span style="color:#71829c">→</span><div class="sel"></div></div>
+      <div class="row"><div class="seg"><b class="on">LIVE</b><b>ONCE</b></div><button class="btn"></button>
+        <button class="btn primary"></button><button class="btn"></button></div>
+      <div class="row" style="color:#9fb0c8;font-size:9px;letter-spacing:.08em">OCR READY · TR READY</div>
+    </div>
+    <div class="lobe status"><span class="orbit"><span class="dot live" style="display:inline-block;margin:4px"></span></span></div>
+  </div>
+  <div class="caption">COMP C — SPLIT LOBE · status and control merge with a gooey neck on reach</div>
+</div>
+</body>
+</html>

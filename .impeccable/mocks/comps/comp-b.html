@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Comp B — Ink Console</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 12px/1.5 system-ui, sans-serif; color: #e8edf5; background: #090d15; }
+  .desk { position: relative; width: 1200px; height: 700px; margin: 0 auto; overflow: hidden;
+    background: radial-gradient(900px 500px at 20% 10%, #1b2434, #090d15 70%); }
+  .doc { position: absolute; left: 60px; top: 60px; width: 720px; height: 560px; padding: 40px;
+    background: #f7f4ec; box-shadow: 0 30px 80px #000a; }
+  .line { height: 8px; border-radius: 2px; background: #1a1a1a; opacity: .72; margin: 0 0 18px; }
+  .w70 { width: 70%; } .w55 { width: 55%; } .w88 { width: 88%; } .w40 { width: 40%; }
+  .ink { position: relative; margin: 6px 0 30px; padding: 12px 8px 8px; background: #f7f4ec; color: #101216;
+    font-weight: 600; border-bottom: 1px solid #101216; }
+  .ink.dark { background: #101216; color: #f7f4ec; border-color: #f7f4ec; }
+  .caption { position: absolute; left: 60px; bottom: 22px; color: #71829c; font-size: 11px; letter-spacing: .04em; }
+  .console { position: absolute; right: 34px; border: 1px solid #3a4658; border-radius: 14px;
+    background: linear-gradient(#111720f2, #0a0e16f2); box-shadow: 0 16px 40px -14px #000e; }
+  .console::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, transparent 0 3px, #ffffff04 3px 4px); }
+  .pill { top: 140px; width: 300px; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+  .card { top: 250px; width: 340px; height: 260px; padding: 12px; }
+  .row { position: relative; z-index: 1; display: flex; align-items: center; gap: 7px; }
+  .row + .row { margin-top: 10px; }
+  .tick { width: 2px; height: 18px; background: #5b9cff; }
+  .sel { height: 26px; flex: 1; border: 1px solid #3a4658; border-radius: 7px; background: #070b12; }
+  .seg { display: flex; height: 26px; border: 1px solid #3a4658; border-radius: 7px; overflow: hidden; }
+  .seg b { width: 48px; line-height: 24px; text-align: center; font-size: 9px; letter-spacing: .08em;
+    color: #9fb0c8; font-weight: 600; }
+  .seg b.on { background: #5b9cff; color: #06101f; }
+  .btn { height: 26px; min-width: 26px; border: 1px solid #3a4658; border-radius: 7px; background: #111720; }
+  .btn.primary { flex: 1; background: #5b9cff; border-color: #5b9cff; color: #06101f; font-size: 10px; font-weight: 700; }
+  .field { height: 26px; border: 1px solid #3a4658; border-radius: 7px; background: #070b12; margin: 6px 0; }
+  .field span { display: inline-block; width: 84px; padding: 6px 8px; color: #9fb0c8; font-size: 9px; letter-spacing: .06em; }
+  .hdr { position: relative; z-index: 1; color: #9fb0c8; font-size: 9px; letter-spacing: .14em; text-transform: uppercase;
+    padding-bottom: 8px; border-bottom: 1px solid #3a4658; margin-bottom: 8px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: #4ade80; }
+  .dot.live { background: #5b9cff; }
+</style>
+</head>
+<body>
+<div class="desk">
+  <div class="doc">
+    <div class="line w70"></div><div class="line w88"></div><div class="line w55"></div>
+    <div class="ink">same ink plate, same hairline: overlay thesis is locked</div>
+    <div class="line w70"></div>
+    <div class="ink dark">no colored glow reaches the source surface</div>
+    <div class="line w40"></div><div class="line w70"></div><div class="line w55"></div>
+  </div>
+
+  <div class="console pill">
+    <span class="tick"></span><div class="sel"></div><span style="color:#71829c">→</span><div class="sel"></div>
+    <div class="sel" style="flex:0 0 48px"></div><button class="btn primary">CAPTURE</button>
+    <button class="btn"></button><button class="btn"></button><span class="dot"></span>
+  </div>
+
+  <div class="console card">
+    <div class="hdr">Instrument / open</div>
+    <div class="row"><span class="tick"></span><div class="sel"></div><span style="color:#71829c">→</span><div class="sel"></div></div>
+    <div class="row"><div class="seg"><b class="on">LIVE</b><b>ONCE</b></div><button class="btn"></button>
+      <button class="btn primary">SELECT AREA</button><button class="btn"></button></div>
+    <div class="field"><span>PROVIDER</span></div><div class="field"><span>ENDPOINT</span></div>
+    <div class="field"><span>API KEY</span></div>
+    <div class="row"><span class="dot live"></span><span style="font-size:9px;color:#9fb0c8">OCR READY · TR READY</span></div>
+  </div>
+  <div class="caption">COMP B — INK CONSOLE · matte precision bar, one blue accent, zero glow</div>
+</div>
+</body>
+</html>

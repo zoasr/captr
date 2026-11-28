@@ -1,0 +1,11 @@
+{
+  "id": "comp-c",
+  "label": "Split Lobe",
+  "source": "image credential failed; drawn wireframe fallback",
+  "prompt": "A dark floating desktop toolbar built as two connected glass lobes that merge like a liquid Dynamic Island: a control lobe with language selectors, a segmented Live/Once switch with a sliding pill and a blue primary button, plus a smaller circular status lobe with a pulsing blue dot; the lobes joined by a soft gooey blurred neck of electric-blue-violet light, 22px rounded corners, near-black translucent glass. Mock desktop with ink plates behind. No readable text.",
+  "thesis": "Status and control are separate lobes that merge on reach, so state stays readable at rest and motion tells the story.",
+  "materials": ["two glass lobes", "blurred contrast goo neck", "segmented sliding pill", "status orbit"],
+  "viewport": ["pill + status lobe docked right", "expanded control lobe + orbit status", "ink plate over captured document"],
+  "risk": "Two lobes in a 300×48 window is tight; status lobe may need to sit inside the pill on narrow shapes.",
+  "approved": false
+}
