@@ -1,0 +1,137 @@
+/* Tokens and grammar taken from hiaaryan/sileo packages/sileo/src:
+   state colours, spring easing, 16px roundness, blurred header swap. */
+
+:root {
+  --card-spring-easing: linear(
+    0,
+    0.002 0.6%,
+    0.007 1.2%,
+    0.015 1.8%,
+    0.026 2.4%,
+    0.041 3.1%,
+    0.06 3.8%,
+    0.108 5.3%,
+    0.157 6.6%,
+    0.214 8%,
+    0.467 13.7%,
+    0.577 16.3%,
+    0.631 17.7%,
+    0.682 19.1%,
+    0.73 20.5%,
+    0.771 21.8%,
+    0.808 23.1%,
+    0.844 24.5%,
+    0.874 25.8%,
+    0.903 27.2%,
+    0.928 28.6%,
+    0.952 30.1%,
+    0.972 31.6%,
+    0.988 33.1%,
+    1.01 35.7%,
+    1.025 38.5%,
+    1.034 41.6%,
+    1.038 45%,
+    1.035 50.1%,
+    1.012 64.2%,
+    1.003 73%,
+    0.999 83.7%,
+    1
+  );
+  --card-duration: 280ms;
+  --state-success: oklch(0.723 0.219 142.136);
+  --state-loading: oklch(0.556 0 0);
+  --state-error: oklch(0.637 0.237 25.331);
+  --state-warning: oklch(0.795 0.184 86.047);
+  --state-info: oklch(0.685 0.169 237.323);
+  --state-action: oklch(0.623 0.214 259.815);
+  --panel-accent: var(--state-loading);
+}
+
+/* Green is earned: only a successful/ready state maps to success. */
+[data-status="ready"] { --panel-accent: var(--state-success); }
+[data-status="busy"] { --panel-accent: var(--state-loading); }
+[data-status="install"] { --panel-accent: var(--state-warning); }
+[data-status="live"] { --panel-accent: var(--state-info); }
+[data-status="error"] { --panel-accent: var(--state-error); }
+[data-status="warming"] { --panel-accent: var(--state-loading); }
+
+/* Shared Sileo card: pill radius 16, dark #1a1a1a surface, state accent rule. */
+.island-surface {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #ffffff14;
+  border-radius: 16px;
+  background: #1a1a1a;
+  box-shadow: inset 0 1px 0 #ffffff0a, 0 20px 50px -18px rgb(0 0 0 / 0.8);
+}
+
+/* The docked peek is a small capsule, not a squircle. */
+.peek-surface {
+  border-radius: 999px;
+}
+
+/* Gooey SVG surface behind crisp content (Sileo sileo.tsx pattern). */
+.goo-surface {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.goo-surface svg {
+  display: block;
+}
+.goo-backed {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.goo-backed > :not(.goo-surface) {
+  position: relative;
+  z-index: 1;
+}
+
+.status-tick { background: var(--panel-accent); }
+
+.segment-indicator {
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--panel-accent) 20%, transparent);
+  box-shadow: none;
+}
+
+/* Sileo button grammar: tinted translucent fill, state-coloured label. */
+.island-primary {
+  border: 0;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--panel-accent) 15%, transparent);
+  color: var(--panel-accent);
+  box-shadow: none;
+  transition: background-color 150ms ease;
+}
+.island-primary:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--panel-accent) 25%, transparent);
+}
+
+.island-shimmer { position: relative; overflow: hidden; }
+.island-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-130%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.12), transparent);
+  animation: island-shimmer 1.6s ease-in-out infinite;
+}
+@keyframes island-shimmer {
+  to { transform: translateX(230%); }
+}
+
+@keyframes card-header-enter {
+  from { opacity: 0; filter: blur(6px); }
+  to { opacity: 1; filter: blur(0px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .island-shimmer::after { animation: none !important; }
+  .island-surface,
+  .island-surface::after { transition-duration: 0.01ms; }
+}

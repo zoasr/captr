@@ -1,0 +1,26 @@
+import type { TranslationConfig } from "./types";
+
+/** Language codes are app-specific; OCR_LANGS in the worker maps them to models. */
+export const LANGUAGES = [
+  ["en", "English"],
+  ["ja", "Japanese"],
+  ["zh", "Chinese (Simplified)"],
+  ["zh-cht", "Chinese (Traditional)"],
+  ["ko", "Korean"],
+  ["ar", "Arabic"],
+  ["fr", "French"],
+  ["de", "German"],
+  ["es", "Spanish"],
+  ["ru", "Russian"],
+  ["it", "Italian"],
+  ["pt", "Portuguese"],
+  ["hi", "Hindi"],
+  ["tr", "Turkish"],
+] as const;
+
+export const DEFAULT_TRANSLATION_CONFIG: TranslationConfig = {
+  provider: "local",
+  endpoint: "https://api.openai.com/v1",
+  apiKey: "",
+  model: "gpt-4o-mini",
+};

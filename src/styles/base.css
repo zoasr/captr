@@ -1,0 +1,45 @@
+:root {
+  /* WebKit/GTK otherwise paint native selects and scrollbars light-on-dark,
+     which made the language dropdowns nearly unreadable on Linux. */
+  color-scheme: dark;
+  font-family: "Noto Sans Variable", "Noto Sans JP Variable", "Noto Sans SC Variable",
+    "Noto Sans TC Variable", "Noto Sans KR Variable", "Noto Sans Arabic Variable",
+    ui-sans-serif, system-ui, sans-serif;
+  color: #e8edf5;
+  font-synthesis: none;
+}
+:lang(ja) {
+  font-family: "Noto Sans JP Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+}
+:lang(zh) {
+  font-family: "Noto Sans SC Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+}
+:lang(zh-cht) {
+  font-family: "Noto Sans TC Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+}
+:lang(ko) {
+  font-family: "Noto Sans KR Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+}
+:lang(ar) {
+  font-family: "Noto Sans Arabic Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+}
+body {
+  overflow: hidden;
+  font-size: 13px;
+}
+button,
+select {
+  font: inherit;
+}
+

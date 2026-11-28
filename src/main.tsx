@@ -7,7 +7,7 @@ import "@fontsource-variable/noto-sans-jp/wght.css";
 import "@fontsource-variable/noto-sans-kr/wght.css";
 import "@fontsource-variable/noto-sans-sc/wght.css";
 import "@fontsource-variable/noto-sans-tc/wght.css";
-import "./styles.css";
+import "./styles/index.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

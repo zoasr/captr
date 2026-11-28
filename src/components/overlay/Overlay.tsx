@@ -1,0 +1,285 @@
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { useWorkerStatus } from "../../hooks/useWorkerStatus";
+import { chipsFrom, percentStyle, type Chip, type Point } from "../../lib/overlay";
+import type {
+  LiveUpdate,
+  OcrResult,
+  OverlaySession,
+  Rect,
+  TranslationResult,
+} from "../../types";
+import { OverlayToast } from "./OverlayToast";
+
+import { SelectionStage } from "./SelectionStage";
+import { TranslationRegion } from "./TranslationRegion";
+
+export function Overlay() {
+  const status = useWorkerStatus();
+  const [session, setSession] = useState<OverlaySession | null>(null);
+  const [selection, setSelection] = useState<Rect | null>(null);
+  const [dragStart, setDragStart] = useState<Point | null>(null);
+  const [chips, setChips] = useState<Chip[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [liveActive, setLiveActive] = useState(false);
+  const [latency, setLatency] = useState<number | null>(null);
+  const [masked, setMasked] = useState(false);
+  const liveRef = useRef(false);
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  const imageUrl = useMemo(
+    () => (session ? `data:image/png;base64,${session.capture.imageBase64}` : ""),
+    [session],
+  );
+
+  useEffect(() => {
+    function apply(payload: OverlaySession) {
+      setSession(payload);
+      setDragStart(null);
+      setChips(null);
+      setBusy(false);
+      setError("");
+      setLatency(null);
+      liveRef.current = Boolean(payload.live && payload.rect);
+      setLiveActive(liveRef.current);
+      setSelection(
+        payload.rect && payload.live
+          ? {
+              x: payload.rect.x / payload.capture.width,
+              y: payload.rect.y / payload.capture.height,
+              width: payload.rect.width / payload.capture.width,
+              height: payload.rect.height / payload.capture.height,
+            }
+          : null,
+      );
+    }
+    let dispose = () => {};
+    listen<OverlaySession>("overlay-start", ({ payload }) => apply(payload)).then((fn) => {
+      dispose = fn;
+    });
+    // The window may still be loading when the event fires; state is the fallback.
+    invoke<OverlaySession | null>("get_session").then((current) => {
+      if (current) apply(current);
+    });
+    return () => dispose();
+  }, []);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") void invoke("end_overlay", { hide: true });
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    let unlisteners: (() => void)[] = [];
+    Promise.all([
+      listen<LiveUpdate>("live-update", ({ payload }) => {
+        if (!liveRef.current) return;
+        setError("");
+        setLatency(payload.latencyMs);
+        setChips(chipsFrom(payload.recognized, payload.translated));
+      }),
+      listen<string>("live-error", ({ payload }) => {
+        if (liveRef.current) setError(payload);
+      }),
+      listen("capture-mask", () => setMasked(true)),
+      listen("capture-unmask", () => setMasked(false)),
+    ]).then((fns) => {
+      unlisteners = fns;
+    });
+    return () => unlisteners.forEach((fn) => fn());
+  }, []);
+
+  function pointerPosition(event: ReactPointerEvent): Point {
+    const bounds = stageRef.current!.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)),
+      y: Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height)),
+    };
+  }
+
+  function startSelection(event: ReactPointerEvent) {
+    if (!session || busy) return;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    const point = pointerPosition(event);
+    setDragStart(point);
+    setSelection({ x: point.x, y: point.y, width: 0, height: 0 });
+    setError("");
+  }
+
+  function moveSelection(event: ReactPointerEvent) {
+    if (!dragStart) return;
+    const point = pointerPosition(event);
+    setSelection({
+      x: Math.min(dragStart.x, point.x),
+      y: Math.min(dragStart.y, point.y),
+      width: Math.abs(point.x - dragStart.x),
+      height: Math.abs(point.y - dragStart.y),
+    });
+  }
+
+  function endSelection(event: ReactPointerEvent) {
+    if (!dragStart || !session) return;
+    const point = pointerPosition(event);
+    const rect = {
+      x: Math.min(dragStart.x, point.x),
+      y: Math.min(dragStart.y, point.y),
+      width: Math.abs(point.x - dragStart.x),
+      height: Math.abs(point.y - dragStart.y),
+    };
+    setDragStart(null);
+    setSelection(rect);
+    void (session.live ? beginLive(rect) : beginOneShot(rect));
+  }
+
+  function cropFor(rect: Rect): Rect {
+    const { capture } = session!;
+    return {
+      x: Math.round(rect.x * capture.width),
+      y: Math.round(rect.y * capture.height),
+      width: Math.max(1, Math.round(rect.width * capture.width)),
+      height: Math.max(1, Math.round(rect.height * capture.height)),
+    };
+  }
+
+  async function beginLive(rect: Rect) {
+    if (rect.width < 0.005 || rect.height < 0.005) {
+      setError("Drag over the text to translate first.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await invoke("start_live", { rect: cropFor(rect) });
+      liveRef.current = true;
+      setLiveActive(true);
+      setChips(null);
+      setLatency(null);
+      setSession((current) => (current ? { ...current, live: true } : current));
+    } catch (e) {
+      setError(String(e));
+    }
+    setBusy(false);
+  }
+
+  async function beginOneShot(rect: Rect) {
+    if (rect.width < 0.005 || rect.height < 0.005) {
+      setError("Drag over the text to translate first.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const { sourceLanguage, targetLanguage, translationConfig } = session!;
+      const recognized = await invoke<OcrResult>("run_ocr", {
+        rect: cropFor(rect),
+        sourceLanguage,
+      });
+      if (recognized.blocks.length === 0) {
+        setError("No text detected. Drag over a larger region or change the source language.");
+      } else {
+        const translated = await invoke<TranslationResult>("run_translation", {
+          blocks: recognized.blocks,
+          sourceLanguage,
+          targetLanguage,
+          translationConfig,
+        });
+        setChips(chipsFrom(recognized, translated));
+        await invoke("end_overlay", { hide: false });
+      }
+    } catch (e) {
+      setError(String(e));
+    }
+    setBusy(false);
+  }
+
+  const phase = [status?.ocr.detail, status?.translation.detail].filter(Boolean).join(" · ");
+  const toastText =
+    error ||
+    (busy
+      ? phase || "Working…"
+      : liveActive
+        ? `Live${latency !== null ? ` · ${(latency / 1000).toFixed(2)}s` : ""} · toolbar to stop`
+        : "Drag over the text · Esc to cancel");
+  const overlayStatus = error
+    ? "error"
+    : busy
+      ? "busy"
+      : liveActive
+        ? "live"
+        : chips
+          ? "ready"
+          : "warming";
+  const statusLabel = error
+    ? "Error"
+    : busy
+      ? "Working"
+      : liveActive
+        ? "Live"
+        : "Translated";
+
+  return (
+    <div
+      className="overlay"
+      lang={session?.targetLanguage || undefined}
+      data-status={overlayStatus}
+      style={{ visibility: masked ? "hidden" : "visible" }}
+    >
+      {session && !chips && !liveActive && (
+        <SelectionStage
+          stageRef={stageRef}
+          imageUrl={imageUrl}
+          selection={selection}
+          onStart={startSelection}
+          onMove={moveSelection}
+          onEnd={endSelection}
+          onCancel={() => setDragStart(null)}
+        />
+      )}
+
+      {session && selection && !dragStart && (chips || busy || liveActive) && (
+        <div className="overlay-region region-frame" style={percentStyle(selection)} />
+      )}
+
+      {session && !session.live && chips && selection && (
+        <TranslationRegion
+          selection={selection}
+          imageUrl={imageUrl}
+          live={false}
+          chips={chips}
+          sourceLanguage={session.sourceLanguage}
+          targetLanguage={session.targetLanguage}
+          latency={latency}
+          statusLabel={statusLabel}
+        />
+      )}
+
+      {session && liveActive && chips && selection && (
+        <TranslationRegion
+          selection={selection}
+          imageUrl={imageUrl}
+          live
+          chips={chips}
+          sourceLanguage={session.sourceLanguage}
+          targetLanguage={session.targetLanguage}
+          latency={latency}
+          statusLabel={statusLabel}
+        />
+      )}
+
+      {(busy || error || !chips || liveActive) && (
+        <OverlayToast text={toastText} state={overlayStatus} />
+      )}
+    </div>
+  );
+}
