@@ -24,7 +24,7 @@ pub fn recognize(
 
 /// Call native OCR worker with `action:"ocr"`, `imageBase64`, `rect`, `sourceLanguage`.
 ///
-/// `crop_rect` from `crop_region`/`capture_window_region`; `imageBase64` PNG.
+/// `crop_rect` from `crop_region`/`capture_tracked`; `imageBase64` PNG.
 /// `Invalid OCR response` on shape mismatch. Applies `group_ocr_blocks`.
 pub fn recognize_encoded(
 	image_base64: String,
