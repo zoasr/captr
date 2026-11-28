@@ -1,6 +1,7 @@
 //! Primary-monitor capture.
 
-use crate::types::CaptureResult;
+use super::image::crop_region;
+use crate::types::{CaptureResult, Rect};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use image::{DynamicImage, ImageFormat};
 use std::io::Cursor;
@@ -23,6 +24,12 @@ pub fn capture_screen() -> Result<(DynamicImage, i32, i32), String> {
 		.capture_image()
 		.map_err(|e| format!("Screen capture failed: {e}"))?;
 	Ok((DynamicImage::ImageRgba8(image), x, y))
+}
+
+/// Capture the primary monitor and crop to `rect` (same pixel space as selection).
+pub fn capture_monitor_region(rect: Rect) -> Result<(DynamicImage, Rect), String> {
+	let (full, _, _) = capture_screen()?;
+	crop_region(&full, rect)
 }
 
 /// Capture primary monitor, PNG+base64 `CaptureResult`, and original `DynamicImage`.

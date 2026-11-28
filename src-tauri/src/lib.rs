@@ -16,6 +16,8 @@
 mod app;
 mod capture;
 mod commands;
+#[cfg(target_os = "linux")]
+mod input_region;
 mod live;
 mod ocr;
 mod ocr_pipeline;

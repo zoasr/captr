@@ -2,6 +2,7 @@
 
 use crate::capture::capture_primary_monitor;
 use crate::state::{ImageState, LiveState, SessionState};
+use crate::window::{reassert_always_on_top, restore_input};
 use crate::types::{OverlaySession, TranslationConfig};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State};
 
@@ -62,6 +63,13 @@ pub fn start_selection(
         .map_err(|e| e.to_string())?;
     overlay.show().map_err(|e| e.to_string())?;
     overlay.set_focus().map_err(|e| e.to_string())?;
+    // Selection must receive pointer input; live mode clears it again on Wayland.
+    // GTK objects may only be touched on the main thread; the `window` wrapper
+    // no-ops off Wayland.
+    let selection_overlay = overlay.clone();
+    let _ = app.run_on_main_thread(move || {
+        restore_input(&selection_overlay);
+    });
     app.emit_to("overlay", "overlay-start", session)
         .map_err(|e| e.to_string())
 }
@@ -98,6 +106,8 @@ pub fn end_overlay(
     }
     if let Some(toolbar) = app.get_webview_window("main") {
         toolbar.show().map_err(|e| e.to_string())?;
+        // Linux can drop the always-on-top hint on a hide/show cycle.
+        reassert_always_on_top(&toolbar);
         toolbar.set_focus().map_err(|e| e.to_string())?;
     }
     Ok(())
