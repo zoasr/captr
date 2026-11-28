@@ -7,7 +7,17 @@ use std::path::{Path, PathBuf};
 /// Model root. `SCREEN_TRANSLATOR_MODEL_DIR`, else `LOCALAPPDATA`/`HOME`/temp + `captr/ocr-models`.
 pub fn model_root() -> Result<PathBuf, String> {
     if let Some(directory) = std::env::var_os("SCREEN_TRANSLATOR_MODEL_DIR") {
-        return Ok(PathBuf::from(directory));
+        let path = PathBuf::from(directory);
+        // A relative override would be resolved against the dev command's CWD
+        // (`src-tauri`), yielding paths like `src-tauri/…/det.onnx`. Anchor it
+        // once here so downloads and ONNX sessions use the same absolute path.
+        return Ok(if path.is_absolute() {
+            path
+        } else {
+            std::env::current_dir()
+                .map_err(|e| format!("Could not resolve current directory: {e}"))?
+                .join(path)
+        });
     }
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)

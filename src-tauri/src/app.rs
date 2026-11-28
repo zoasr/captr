@@ -13,6 +13,9 @@ use tauri::Manager;
 /// `tauri::Builder::default`, `setup`, `invoke_handler`, `tauri::generate_context!()`,
 /// `.expect("error while running Screen Translator")`.
 pub fn run() {
+	// Resolve ONNX Runtime before spawning workers: children inherit the
+	// `ORT_DYLIB_PATH` we set. The worker retries on its own if this fails.
+	let _ = ocr::ort::configure();
 	if std::env::args().any(|argument| argument == paths::OCR_WORKER_ARG) {
 		ocr::run_worker();
 		return;
@@ -67,6 +70,10 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 	app.manage(workers.clone());
 	window::install_tray(app)?;
 	window::hide_on_close(app);
+	// Defensive: on Linux GTK may not have applied the creation-time hint yet.
+	if let Some(window) = app.get_webview_window("main") {
+		window::reassert_always_on_top(&window);
+	}
 	// The overlay starts hidden; on Linux the GTK window is not realized
 	// until `show()`, so apply click-through only after `overlay.show()`
 	// (see `start_selection` / `start_live` / `end_overlay`). Calling

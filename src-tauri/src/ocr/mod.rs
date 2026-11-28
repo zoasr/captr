@@ -5,14 +5,16 @@
 //! `"ocr_worker.rs"`. Worker speaks newline-delimited JSON on stdin/stdout; stdout is
 //! machine-only; logs go to stderr (`[ocr]`). Actions `warm` + `ocr`. `warm` → `{"ok":true}`;
 //! unknown → `{"error":"Unknown OCR action: …"}`; invalid request → `{"error":"Invalid request: …"}`;
-//! handler errors → `{"error":…}` without exiting. `EngineState::new` failure prints
-//! `[ocr] model initialization failed` and returns. Output `imageWidth`,`imageHeight`,`blocks`
+//! handler errors → `{"error":…}` without exiting. `ort::configure` resolves the ONNX
+//! Runtime shared library before first use; init failures are reported on every
+//! request instead of killing the worker. Output `imageWidth`,`imageHeight`,`blocks`
 //! camelCase; `id`,`text`,`confidence`,`polygon`; fresh `uuid::Uuid` ids. See `docs/IMPLEMENTATION_PLAN.md` M2.
 
 pub mod dictionary;
 pub mod download;
 pub mod engine;
 pub mod models;
+pub mod ort;
 pub mod protocol;
 
 pub use engine::EngineState;
@@ -21,17 +23,27 @@ pub use protocol::Request;
 use serde_json::json;
 use std::io::{self, BufRead, Write};
 
+/// Initialize `ort` and the engine. `ort` panics on a missing/failed native
+/// library, so convert that into a normal error the caller can display.
+fn initialize() -> Result<EngineState, String> {
+	ort::configure()?;
+	std::panic::catch_unwind(std::panic::AssertUnwindSafe(EngineState::new))
+		.unwrap_or_else(|_| Err("ONNX Runtime initialization panicked".to_owned()))
+}
+
 /// Run native OCR worker loop on stdin/stdout.
 ///
-/// `EngineState::new`; skip blank lines; `serde_json::from_str::<Request>`;
-/// `state.handle`; `json!({"error":...})`; `writeln!`+`flush`; break on stdin error,
-/// `read_line` EOF is not here, stdout write/flush error. `std::io::stdin().lock()`.
+/// `ort::configure` + `EngineState::new`; skip blank lines;
+/// `serde_json::from_str::<Request>`; `state.handle`; `json!({"error":...})`;
+/// `writeln!`+`flush`; break on stdin error, `read_line` EOF is not here, stdout
+/// write/flush error. Initialization errors are returned for every request so
+/// the worker stays alive and the parent sees the reason (no silent EOF).
 pub fn run_worker() {
-	let mut state = match EngineState::new() {
-		Ok(state) => state,
+	let mut state = match initialize() {
+		Ok(state) => Ok(state),
 		Err(error) => {
-			eprintln!("[ocr] model initialization failed: {error}");
-			return;
+			eprintln!("[ocr] initialization failed: {error}");
+			Err(error)
 		}
 	};
 	let stdin = io::stdin();
@@ -48,11 +60,19 @@ pub fn run_worker() {
 		if line.trim().is_empty() {
 			continue;
 		}
-		let response = match serde_json::from_str::<Request>(&line) {
-			Ok(request) => state
-				.handle(request)
-				.unwrap_or_else(|error| json!({ "error": error })),
-			Err(error) => json!({ "error": format!("Invalid request: {error}") }),
+		let response = match &mut state {
+			Err(error) => json!({ "error": error }),
+			Ok(state) => match serde_json::from_str::<Request>(&line) {
+				Ok(request) => {
+					// A panic inside `ort` must not silently kill the worker.
+					match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| state.handle(request))) {
+						Ok(Ok(value)) => value,
+						Ok(Err(error)) => json!({ "error": error }),
+						Err(_) => json!({ "error": "OCR inference panicked" }),
+					}
+				}
+				Err(error) => json!({ "error": format!("Invalid request: {error}") }),
+			},
 		};
 		if writeln!(output, "{response}").is_err() || output.flush().is_err() {
 			break;
