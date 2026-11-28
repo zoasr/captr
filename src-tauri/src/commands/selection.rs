@@ -1,0 +1,104 @@
+//! Selection commands: `start_selection`, `get_session`, `end_overlay`.
+
+use crate::capture::capture_primary_monitor;
+use crate::state::{ImageState, LiveState, SessionState};
+use crate::types::{OverlaySession, TranslationConfig};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State};
+
+/// `start_selection`: start overlay selection on primary monitor.
+///
+/// JS `invoke("start_selection",{sourceLanguage,targetLanguage,translationConfig,live})`.
+/// `live_state.begin` + `live-stopped`. ponytail one-shot hide overlay+`main`, never per frame.
+/// `capture_primary_monitor`; store `ImageState`; `OverlaySession{capture,…rect:None,live}`;
+/// overlay `PhysicalPosition(monitor_x,y)` + `PhysicalSize(width,height)`; `set_ignore_cursor_events(false)`;
+/// `show`+`set_focus`; `emit_to("overlay","overlay-start",session)`. `Overlay window is missing`.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub fn start_selection(
+    app: AppHandle,
+    state: State<'_, SessionState>,
+    image_state: State<'_, ImageState>,
+    live_state: State<'_, LiveState>,
+    source_language: String,
+    target_language: String,
+    translation_config: TranslationConfig,
+    live: bool,
+) -> Result<(), String> {
+    let _ = live_state.begin();
+    let _ = app.emit("live-stopped", ());
+    // ponytail: one-shot hide at selection start, never per frame. Keeps old chips out of the new frame.
+    let overlay = app
+        .get_webview_window("overlay")
+        .ok_or("Overlay window is missing")?;
+    let _ = overlay.hide();
+    if let Some(toolbar) = app.get_webview_window("main") {
+        let _ = toolbar.hide();
+    }
+    let (capture, image) = capture_primary_monitor()?;
+    *image_state.inner().0.lock().map_err(|e| e.to_string())? = Some(image);
+    let session = OverlaySession {
+        capture: capture.clone(),
+        source_language,
+        target_language,
+        translation_config,
+        rect: None,
+        live,
+    };
+    *state.inner().0.lock().map_err(|e| e.to_string())? = Some(session.clone());
+    overlay
+        .set_position(PhysicalPosition {
+            x: capture.monitor_x,
+            y: capture.monitor_y,
+        })
+        .map_err(|e| e.to_string())?;
+    overlay
+        .set_size(PhysicalSize {
+            width: capture.width,
+            height: capture.height,
+        })
+        .map_err(|e| e.to_string())?;
+    overlay
+        .set_ignore_cursor_events(false)
+        .map_err(|e| e.to_string())?;
+    overlay.show().map_err(|e| e.to_string())?;
+    overlay.set_focus().map_err(|e| e.to_string())?;
+    app.emit_to("overlay", "overlay-start", session)
+        .map_err(|e| e.to_string())
+}
+
+/// `get_session`: clone active `OverlaySession`, `None` if none/lock poisoned.
+#[tauri::command]
+pub fn get_session(state: State<'_, SessionState>) -> Option<OverlaySession> {
+    state.inner().0.lock().ok()?.clone()
+}
+
+/// `end_overlay`: cancel live, clear session/image, restore toolbar.
+///
+/// `live_state.begin`, `live-stopped`, clear `SessionState`+`ImageState`, overlay
+/// `set_ignore_cursor_events(true)`, `hide` if `hide`, `main` `show`+`set_focus`.
+#[tauri::command]
+pub fn end_overlay(
+    app: AppHandle,
+    state: State<'_, SessionState>,
+    image_state: State<'_, ImageState>,
+    live_state: State<'_, LiveState>,
+    hide: bool,
+) -> Result<(), String> {
+    let _ = live_state.begin();
+    let _ = app.emit("live-stopped", ());
+    *state.inner().0.lock().map_err(|e| e.to_string())? = None;
+    *image_state.inner().0.lock().map_err(|e| e.to_string())? = None;
+    if let Some(overlay) = app.get_webview_window("overlay") {
+        overlay
+            .set_ignore_cursor_events(true)
+            .map_err(|e| e.to_string())?;
+        if hide {
+            overlay.hide().map_err(|e| e.to_string())?;
+        }
+    }
+    if let Some(toolbar) = app.get_webview_window("main") {
+        toolbar.show().map_err(|e| e.to_string())?;
+        toolbar.set_focus().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}

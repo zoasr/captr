@@ -1,0 +1,100 @@
+//! `app_config_dir/settings.json` persistence for non-secret settings.
+//!
+//! `StoredSettings` intentionally omits `apiKey`; `AppSettings.translation_config.api_key`
+//! is loaded/saved through `settings::keychain`. Missing/invalid files and empty
+//! provider/endpoint/model fall back to defaults.
+
+use crate::types::{AppSettings, TranslationConfig};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager};
+
+/// On-disk translation config. API keys are deliberately not represented.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredTranslationConfig {
+	/// `local`, `openai`, or `libretranslate`.
+	pub provider: String,
+	/// Provider endpoint.
+	pub endpoint: String,
+	/// Model name.
+	pub model: String,
+}
+
+impl Default for StoredTranslationConfig {
+	fn default() -> Self {
+		let defaults = TranslationConfig::default();
+		Self {
+			provider: defaults.provider,
+			endpoint: defaults.endpoint,
+			model: defaults.model,
+		}
+	}
+}
+
+/// On-disk settings. `translationConfig` is optional for backwards compatibility.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredSettings {
+	/// Source language code.
+	pub source_language: String,
+	/// Target language code.
+	pub target_language: String,
+	/// Whether live mode is enabled.
+	pub live_mode: bool,
+	/// Non-secret translation config; `None` uses defaults.
+	pub translation_config: Option<StoredTranslationConfig>,
+}
+
+impl Default for StoredSettings {
+	fn default() -> Self {
+		let defaults = TranslationConfig::default();
+		Self {
+			source_language: "en".to_owned(),
+			target_language: String::new(),
+			live_mode: true,
+			translation_config: Some(StoredTranslationConfig {
+				provider: defaults.provider,
+				endpoint: defaults.endpoint,
+				model: defaults.model,
+			}),
+		}
+	}
+}
+
+impl From<&AppSettings> for StoredSettings {
+	/// Build stored settings without `api_key`. Keychain saving is handled separately.
+	fn from(settings: &AppSettings) -> Self {
+		Self {
+			source_language: settings.source_language.clone(),
+			target_language: settings.target_language.clone(),
+			live_mode: settings.live_mode,
+			translation_config: Some(StoredTranslationConfig {
+				provider: settings.translation_config.provider.clone(),
+				endpoint: settings.translation_config.endpoint.clone(),
+				model: settings.translation_config.model.clone(),
+			}),
+		}
+	}
+}
+
+/// Resolve `app_config_dir/settings.json`.
+pub fn settings_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+	app.path()
+		.app_config_dir()
+		.map(|dir| dir.join("settings.json"))
+		.map_err(|e| format!("Could not resolve settings path: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn settings_file_omits_api_key() {
+		let mut settings = AppSettings::default();
+		settings.translation_config.api_key = "secret".to_owned();
+		let json = serde_json::to_string(&StoredSettings::from(&settings)).unwrap();
+		assert!(!json.contains("secret"));
+		assert!(json.contains("\"provider\":\"local\""));
+	}
+}

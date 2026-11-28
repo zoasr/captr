@@ -1,0 +1,182 @@
+//! Shared wire types crossing Tauri commands and worker JSON boundaries.
+//!
+//! Every serde type uses `#[serde(rename_all = "camelCase")]`, matching `src/types.ts`
+//! in the frontend and the Python workers. Keep field names stable; changing a field
+//! name or case is a cross-layer API change.
+
+use serde::{Deserialize, Serialize};
+
+/// Primary-monitor screenshot returned to the overlay.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureResult {
+	/// PNG image encoded as standard base64.
+	pub image_base64: String,
+	/// Physical screenshot width in pixels.
+	pub width: u32,
+	/// Physical screenshot height in pixels.
+	pub height: u32,
+	/// Primary-monitor origin X in physical screen pixels.
+	pub monitor_x: i32,
+	/// Primary-monitor origin Y in physical screen pixels.
+	pub monitor_y: i32,
+}
+
+/// Translation provider settings sent with translation worker requests.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslationConfig {
+	/// `local`, `openai`, or `libretranslate`.
+	pub provider: String,
+	/// Provider endpoint URL. For local Argos translation this is unused by the worker.
+	pub endpoint: String,
+	/// API key. Loaded from the OS keychain and passed to the worker; never persisted in `settings.json`.
+	pub api_key: String,
+	/// Model name for remote providers.
+	pub model: String,
+}
+
+impl Default for TranslationConfig {
+	fn default() -> Self {
+		Self {
+			provider: "local".to_owned(),
+			endpoint: "https://api.openai.com/v1".to_owned(),
+			api_key: String::new(),
+			model: "gpt-4o-mini".to_owned(),
+		}
+	}
+}
+
+/// User-facing application settings.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+	/// OCR/source language code.
+	pub source_language: String,
+	/// Translation target language code.
+	pub target_language: String,
+	/// Whether live mode is enabled in the UI.
+	pub live_mode: bool,
+	/// Translation provider settings, including keychain-loaded `apiKey`.
+	pub translation_config: TranslationConfig,
+}
+
+impl Default for AppSettings {
+	fn default() -> Self {
+		Self {
+			source_language: "en".to_owned(),
+			target_language: String::new(),
+			live_mode: true,
+			translation_config: TranslationConfig::default(),
+		}
+	}
+}
+
+/// Installed Argos translation package pair.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledPackage {
+	/// Source language code.
+	pub source_language: String,
+	/// Target language code.
+	pub target_language: String,
+}
+
+/// Active overlay session emitted as `overlay-start` and returned by `get_session`.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlaySession {
+	/// Primary-monitor screenshot used for selection.
+	pub capture: CaptureResult,
+	/// OCR source language.
+	pub source_language: String,
+	/// Translation target language.
+	pub target_language: String,
+	/// Translation provider settings for this session.
+	pub translation_config: TranslationConfig,
+	/// Current live selection rectangle in primary-monitor physical pixels.
+	pub rect: Option<Rect>,
+	/// Whether live mode is active.
+	pub live: bool,
+}
+
+/// Rectangle in physical pixels.
+///
+/// Selection rectangles are physical pixels of the primary-monitor screenshot.
+/// OCR output polygons are crop-local pixels relative to this rectangle.
+#[derive(Deserialize, Serialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub struct Rect {
+	/// X offset in pixels.
+	pub x: u32,
+	/// Y offset in pixels.
+	pub y: u32,
+	/// Width in pixels.
+	pub width: u32,
+	/// Height in pixels.
+	pub height: u32,
+}
+
+/// One normalized OCR text block.
+#[derive(Deserialize, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrBlock {
+	/// Block id. Native OCR emits fresh UUIDs per OCR call; app grouping preserves it.
+	pub id: String,
+	/// Recognized text.
+	pub text: String,
+	/// OCR confidence score.
+	pub confidence: f32,
+	/// Crop-local polygon points. App-side grouping rewrites this to a union rectangle.
+	pub polygon: Vec<[f32; 2]>,
+}
+
+/// OCR result for a crop.
+#[derive(Deserialize, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrResult {
+	/// Crop width in pixels.
+	pub image_width: u32,
+	/// Crop height in pixels.
+	pub image_height: u32,
+	/// OCR blocks after app-side `group_ocr_blocks` when produced by this app.
+	pub blocks: Vec<OcrBlock>,
+}
+
+/// Translation result for OCR blocks.
+#[derive(Deserialize, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslationResult {
+	/// Translations in the same order as input blocks.
+	pub translations: Vec<Translation>,
+}
+
+/// Translation of one OCR block.
+#[derive(Deserialize, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Translation {
+	/// `OcrBlock.id` this translation corresponds to.
+	pub block_id: String,
+	/// Original OCR text.
+	pub original: String,
+	/// Translated text.
+	pub translated: String,
+	/// Source language code.
+	pub source_language: String,
+	/// Target language code.
+	pub target_language: String,
+}
+
+/// Event payload emitted as `live-update`.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveUpdate {
+	/// Recognized OCR blocks after grouping.
+	pub recognized: OcrResult,
+	/// Translation result for `recognized.blocks`.
+	pub translated: TranslationResult,
+	/// End-to-end OCR + translation latency for this frame in milliseconds.
+	pub latency_ms: u128,
+	/// PNG base64 crop corresponding to `recognized`.
+	pub image_base64: String,
+}
