@@ -4,8 +4,70 @@ use crate::workers::Workers;
 use tauri::{
 	menu::{Menu, MenuItem},
 	tray::TrayIconBuilder,
-	AppHandle, Manager, WindowEvent,
+	AppHandle, Manager, WebviewWindow, WindowEvent,
 };
+
+/// Re-assert `alwaysOnTop` after a window is (re)mapped or loses focus.
+///
+/// Windows enforces this with `WS_EX_TOPMOST`, but on Linux tao only sets the
+/// `_NET_WM_STATE_ABOVE` hint. Undecorated, untaskbarred GTK windows can lose
+/// that hint when they are hidden/shown or when another app takes focus, which
+/// buries the toolbar. Re-applying it is harmless on every platform and keeps
+/// the panel visible without stealing focus back from the app the user clicked.
+pub fn reassert_always_on_top(window: &WebviewWindow) {
+	let _ = window.set_always_on_top(true);
+}
+
+/// Platform-neutral click-through wrappers.
+///
+/// Windows/macOS need no extra work: tao's `set_ignore_cursor_events` handles
+/// click-through natively. On Linux, tao uses X11 GTK input shapes, which
+/// Wayland ignores, so `input_region` clears the `wl_surface` input region
+/// instead. X11 keeps tao's normal behaviour.
+///
+/// Keep all `input_region` references behind these wrappers so the Linux-only
+/// GTK/Wayland dependencies and API calls never leak into cross-platform code.
+
+#[cfg(target_os = "linux")]
+fn is_wayland() -> bool {
+	match std::env::var("GDK_BACKEND") {
+		Ok(backend) => backend.split(',').any(|name| name == "wayland"),
+		// `main.rs` sets `GDK_BACKEND=wayland` when a Wayland display is present.
+		Err(_) => std::env::var_os("WAYLAND_DISPLAY").is_some(),
+	}
+}
+
+/// Make `overlay` fully click-through, reestablishing the region after GTK
+/// reapplies its own input region (map/resize). No-op off Wayland.
+pub fn apply_click_through(overlay: &WebviewWindow) {
+	#[cfg(target_os = "linux")]
+	if is_wayland() {
+		crate::input_region::apply_click_through(overlay);
+	}
+	#[cfg(not(target_os = "linux"))]
+	let _ = overlay;
+}
+
+/// Reapply click-through shortly after live starts (80ms/400ms on Wayland).
+/// No-op off Wayland.
+pub fn schedule_click_through(overlay: &WebviewWindow) {
+	#[cfg(target_os = "linux")]
+	if is_wayland() {
+		crate::input_region::schedule_click_through(overlay);
+	}
+	#[cfg(not(target_os = "linux"))]
+	let _ = overlay;
+}
+
+/// Restore pointer input for the selection phase. No-op off Wayland.
+pub fn restore_input(overlay: &WebviewWindow) {
+	#[cfg(target_os = "linux")]
+	if is_wayland() {
+		crate::input_region::restore_input(overlay);
+	}
+	#[cfg(not(target_os = "linux"))]
+	let _ = overlay;
+}
 
 /// Install system tray `Screen Translator`, `Open Screen Translator` + `Quit`.
 ///
@@ -22,6 +84,7 @@ pub fn install_tray(app: &tauri::App) -> tauri::Result<()> {
 			"show" => {
 				if let Some(window) = app.get_webview_window("main") {
 					let _ = window.show();
+					reassert_always_on_top(&window);
 					let _ = window.set_focus();
 				}
 			}
@@ -39,11 +102,14 @@ pub fn install_tray(app: &tauri::App) -> tauri::Result<()> {
 pub fn hide_on_close(app: &tauri::App) {
 	if let Some(window) = app.get_webview_window("main") {
 		let window_for_event = window.clone();
-		window.on_window_event(move |event| {
-			if let WindowEvent::CloseRequested { api, .. } = event {
+		window.on_window_event(move |event| match event {
+			WindowEvent::CloseRequested { api, .. } => {
 				api.prevent_close();
 				let _ = window_for_event.hide();
 			}
+			// Clicking into another app must not bury the HUD on Linux.
+			WindowEvent::Focused(false) => reassert_always_on_top(&window_for_event),
+			_ => {}
 		});
 	}
 }
