@@ -1,15 +1,15 @@
 [project]
-name = "screen-translator-workers"
+name = "captr-workers"
 version = "0.1.0"
 description = "Offline OCR and translation workers for Screen Translator"
 requires-python = ">=3.10,<3.11"
 dependencies = [
-  "albucore==0.0.16",
-  "numpy==1.26.4",
-  "paddlepaddle==2.6.2",
-  "paddleocr==2.10.0",
-  "argostranslate==1.9.6",
-  "pillow>=10.0,<12",
+    "albucore==0.0.16",
+    "numpy==1.26.4",
+    "paddlepaddle==2.6.2",
+    "paddleocr==2.10.0",
+    "argostranslate==1.9.6",
+    "pillow>=10.0,<12",
 ]
 
 [tool.uv]

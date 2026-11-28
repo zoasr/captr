@@ -1,5 +1,5 @@
 [package]
-name = "screen-translator"
+name = "captr"
 version = "0.1.0"
 description = "Offline-first desktop screen translator"
 authors = ["Screen Translator"]
@@ -13,13 +13,23 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+serde_json = "1"
 tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png"] }
 xcap = { version = "0.9", features = ["wgc"] }
 keyring = { version = "3.6.2", features = ["windows-native"] }
-ppocr-rs = { version = "0.7.3", features = ["fetch-models", "example-dynamic", "test-binaries"] }
+ppocr-rs = { version = "0.7.3", features = [
+    "fetch-models",
+    "example-dynamic",
+    "test-binaries",
+] }
 ureq = "2"
 uuid = { version = "1", features = ["v4"] }
+
+# Linux-only: Wayland `wl_surface` input-region override for click-through.
+# Tauri/tao's GTK input shapes are X11-only, so we talk to Wayland directly.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+wayland-client = { version = "0.31", features = ["system"] }
