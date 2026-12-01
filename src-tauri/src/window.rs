@@ -77,7 +77,7 @@ pub fn install_tray(app: &tauri::App) -> tauri::Result<()> {
 	let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
 	let menu = Menu::with_items(app, &[&show, &quit])?;
 
-	TrayIconBuilder::new()
+	let mut builder = TrayIconBuilder::new()
 		.tooltip("Screen Translator")
 		.menu(&menu)
 		.on_menu_event(|app, event| match event.id().as_ref() {
@@ -93,8 +93,13 @@ pub fn install_tray(app: &tauri::App) -> tauri::Result<()> {
 				app.exit(0);
 			}
 			_ => {}
-		})
-		.build(app)?;
+		});
+	// Without an explicit icon Windows registers the tray item with no NIF_ICON
+	// flag, so nothing is drawn. Reuse the app icon already embedded by Tauri.
+	if let Some(icon) = app.default_window_icon().cloned() {
+		builder = builder.icon(icon);
+	}
+	builder.build(app)?;
 	Ok(())
 }
 
