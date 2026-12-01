@@ -96,8 +96,16 @@ export function Overlay() {
       listen<string>("live-error", ({ payload }) => {
         if (liveRef.current) setError(payload);
       }),
-      listen("capture-mask", () => setMasked(true)),
-      listen("capture-unmask", () => setMasked(false)),
+      // The fallback monitor capture includes our own windows. Hide the whole
+      // document (Vite's error overlay lives outside #root), not just .overlay.
+      listen("capture-mask", () => {
+        setMasked(true);
+        document.body.style.visibility = "hidden";
+      }),
+      listen("capture-unmask", () => {
+        setMasked(false);
+        document.body.style.visibility = "";
+      }),
     ]).then((fns) => {
       unlisteners = fns;
     });
