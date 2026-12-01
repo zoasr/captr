@@ -48,12 +48,24 @@
 }
 
 /* Green is earned: only a successful/ready state maps to success. */
-[data-status="ready"] { --panel-accent: var(--state-success); }
-[data-status="busy"] { --panel-accent: var(--state-loading); }
-[data-status="install"] { --panel-accent: var(--state-warning); }
-[data-status="live"] { --panel-accent: var(--state-info); }
-[data-status="error"] { --panel-accent: var(--state-error); }
-[data-status="warming"] { --panel-accent: var(--state-loading); }
+[data-status="ready"] {
+  --panel-accent: var(--state-success);
+}
+[data-status="busy"] {
+  --panel-accent: var(--state-loading);
+}
+[data-status="install"] {
+  --panel-accent: var(--state-warning);
+}
+[data-status="live"] {
+  --panel-accent: var(--state-info);
+}
+[data-status="error"] {
+  --panel-accent: var(--state-error);
+}
+[data-status="warming"] {
+  --panel-accent: var(--state-loading);
+}
 
 /* Shared Sileo card: pill radius 16, dark #1a1a1a surface, state accent rule. */
 .island-surface {
@@ -62,12 +74,14 @@
   border: 1px solid #ffffff14;
   border-radius: 16px;
   background: #1a1a1a;
-  box-shadow: inset 0 1px 0 #ffffff0a, 0 20px 50px -18px rgb(0 0 0 / 0.8);
+  box-shadow:
+    inset 0 1px 0 #ffffff0a,
+    0 20px 50px -18px rgb(0 0 0 / 0.8);
 }
 
-/* The docked peek is a small capsule, not a squircle. */
+/* The docked peek is a compact rounded square, not a wide capsule. */
 .peek-surface {
-  border-radius: 999px;
+  border-radius: 14px;
 }
 
 /* Gooey SVG surface behind crisp content (Sileo sileo.tsx pattern). */
@@ -91,7 +105,16 @@
   z-index: 1;
 }
 
-.status-tick { background: var(--panel-accent); }
+/* Tauri skips controls inside a deep drag region; don't promise a grab there. */
+[data-tauri-drag-region="deep"] select,
+[data-tauri-drag-region="deep"] button,
+[data-tauri-drag-region="false"] {
+  cursor: pointer;
+}
+
+.status-tick {
+  background: var(--panel-accent);
+}
 
 .segment-indicator {
   border-radius: 8px;
@@ -112,7 +135,10 @@
   background: color-mix(in oklch, var(--panel-accent) 25%, transparent);
 }
 
-.island-shimmer { position: relative; overflow: hidden; }
+.island-shimmer {
+  position: relative;
+  overflow: hidden;
+}
 .island-shimmer::after {
   content: "";
   position: absolute;
@@ -122,16 +148,28 @@
   animation: island-shimmer 1.6s ease-in-out infinite;
 }
 @keyframes island-shimmer {
-  to { transform: translateX(230%); }
+  to {
+    transform: translateX(230%);
+  }
 }
 
 @keyframes card-header-enter {
-  from { opacity: 0; filter: blur(6px); }
-  to { opacity: 1; filter: blur(0px); }
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .island-shimmer::after { animation: none !important; }
+  .island-shimmer::after {
+    animation: none !important;
+  }
   .island-surface,
-  .island-surface::after { transition-duration: 0.01ms; }
+  .island-surface::after {
+    transition-duration: 0.01ms;
+  }
 }

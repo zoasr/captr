@@ -7,24 +7,44 @@ export type Geometry = {
 };
 
 export const DEFAULT_DOCK: Dock = "right";
-export const FULL: Shape = { width: 340, height: 128 };
+/** 98px control card + 2px gap + 38px status slip + 6px breathing room. */
+export const FULL: Shape = { width: 340, height: 144 };
 export const FULL_OPTIONS: Shape = { width: 340, height: 430 };
 export const PILL: Shape = { width: 300, height: 48 };
-export const PEEK: Shape = { width: 210, height: 40 };
+/** Resting dock: a slim rail that runs along the screen edge. */
+export const RAIL_THICKNESS = 44;
+export const RAIL_MARGIN = 24;
 export const MOTION_MS = 140;
 export const PEEK_LEAVE_MS = 120;
 export const EDGE_SNAP = 12;
 
-export function shapeFor(collapsed: boolean, dock: Dock, peekOpen: boolean, optionsOpen: boolean): Shape {
-  // Options need room for the settings card. Keep the window expanded while
-  // they are open so a docked peek / pointer-leave cannot collapse it.
+/** A docked panel rests as a screen-edge rail, reveals a card on hover, and
+ *  pins that card open when expanded. */
+export function shapeFor(
+  collapsed: boolean,
+  dock: Dock,
+  optionsOpen: boolean,
+  expanded = false,
+  peek = false,
+  monitor?: Geometry,
+): Shape {
   if (optionsOpen) return FULL_OPTIONS;
-  if (dock !== "none" && !peekOpen) {
-    return PEEK;
+  if (dock !== "none") {
+    if (expanded) return collapsed ? PILL : FULL;
+    if (peek) return FULL;
+    if (!monitor) return { width: RAIL_THICKNESS, height: RAIL_THICKNESS };
+    const long = Math.round(
+      (dock === "left" || dock === "right" ? monitor.size.height : monitor.size.width) /
+        monitor.scaleFactor,
+    ) - RAIL_MARGIN * 2;
+    return dock === "left" || dock === "right"
+      ? { width: RAIL_THICKNESS, height: long }
+      : { width: long, height: RAIL_THICKNESS };
   }
   return collapsed ? PILL : FULL;
 }
 
+/** Rail or card: both sit flush against the chosen edge and run along it. */
 export function dockPosition(
   dock: Dock,
   shape: Shape,

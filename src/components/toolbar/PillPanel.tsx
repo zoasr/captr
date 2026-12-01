@@ -1,7 +1,7 @@
 import { motion, useReducedMotion } from "motion/react";
 import { spring } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
-import { ArrowIcon, ClearIcon, CropIcon, DownloadIcon, ExpandIcon } from "@/components/ui/Icons";
+import { ArrowIcon, ClearIcon, CropIcon, DownloadIcon, ExpandIcon, GripIcon } from "@/components/ui/Icons";
 import { GooSurface } from "@/components/ui/GooSurface";
 import { LanguageSelect } from "@/components/ui/LanguageSelect";
 import { SpringButton } from "@/components/ui/SpringButton";
@@ -48,11 +48,19 @@ export function PillPanel({
       animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.92, filter: "blur(4px)" }}
       transition={reduce ? { duration: 0.08 } : spring}
-      className="island-surface goo-backed absolute inset-0 flex items-center gap-1.5 px-2.5"
+      data-tauri-drag-region="deep"
+      title="Drag to move"
+      className="island-surface goo-backed absolute inset-0 flex cursor-grab touch-none items-center gap-1 px-2 active:cursor-grabbing"
     >
       <GooSurface headerHeight={48} />
-      <div className="relative flex min-w-0 flex-1 items-center gap-1">
-        <span className="status-tick h-4 w-0.5 shrink-0" aria-hidden="true" />
+      <div className="relative flex min-w-0 flex-1 items-center gap-0.5">
+        <span
+          aria-label="Drag to move"
+          className="flex h-7 w-4 shrink-0 cursor-grab touch-none items-center justify-center gap-0.5 rounded-[8px] bg-white/[0.05] text-island-faint transition-colors hover:bg-white/[0.12] hover:text-island-ink active:cursor-grabbing"
+        >
+          <span className="status-tick h-3.5 w-0.5" aria-hidden="true" />
+          <GripIcon />
+        </span>
         <LanguageSelect
           label="Source language"
           value={source}

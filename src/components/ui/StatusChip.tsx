@@ -23,7 +23,7 @@ export function StatusChip({ label, state }: { label: string; state: WorkerState
     <Badge
       variant="outline"
       title={`${label}: ${state.detail}`}
-      className="h-[18px] gap-1 border-white/10 bg-white/[0.04] px-1.5 text-[9px] text-island-muted"
+      className="h-5 gap-1.5 border-white/[0.08] bg-white/[0.05] px-2 text-[10px] text-island-muted"
     >
       <span className={cn("size-1.5 rounded-full", colors.dot)} />
       {label}

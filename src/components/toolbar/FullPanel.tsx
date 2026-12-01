@@ -11,7 +11,7 @@ export function FullPanel({ children }: { children: ReactNode }) {
       animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.94, filter: "blur(4px)" }}
       transition={reduce ? { duration: 0.08 } : spring}
-      className="absolute inset-0 flex flex-col"
+      className="absolute top-0 inset-x-0 flex flex-col"
     >
       {children}
     </motion.div>
