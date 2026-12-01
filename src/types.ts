@@ -1,3 +1,5 @@
+import type { Dock } from "./lib/geometry";
+
 export type CaptureResult = {
   imageBase64: string;
   width: number;
@@ -31,6 +33,7 @@ export type AppSettings = {
   sourceLanguage: string;
   targetLanguage: string;
   liveMode: boolean;
+  dock: Dock;
   translationConfig: TranslationConfig;
 };
 
