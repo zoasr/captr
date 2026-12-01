@@ -48,10 +48,14 @@ export function Overlay() {
       setBusy(false);
       setError("");
       setLatency(null);
-      liveRef.current = Boolean(payload.live && payload.rect);
-      setLiveActive(liveRef.current);
+      // Every overlay-start is a fresh picking phase; live is engaged by beginLive.
+      // Seeding the rect must not skip the selection stage in live mode.
+      liveRef.current = false;
+      setLiveActive(false);
+      // A committed rect is also seeded on one-shot: reselecting starts from the
+      // previous region so it can be resized instead of redrawn from scratch.
       setSelection(
-        payload.rect && payload.live
+        payload.rect
           ? {
               x: payload.rect.x / payload.capture.width,
               y: payload.rect.y / payload.capture.height,
@@ -195,7 +199,7 @@ export function Overlay() {
           translationConfig,
         });
         setChips(chipsFrom(recognized, translated));
-        await invoke("end_overlay", { hide: false });
+        await invoke("end_overlay", { hide: false, rect: cropFor(rect) });
       }
     } catch (e) {
       setError(String(e));

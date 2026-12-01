@@ -28,8 +28,10 @@ export function TranslationRegion({
   const regionRef = useRef<HTMLDivElement>(null);
   const chipRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  // Fit each card into its source box. 11px is the legibility floor; anything
-  // still taller stays anchored to its own line and is clipped by the region.
+  // Size each card to its own text and center it in the source box. Forcing the
+  // card to fill a merged multi-line box left a huge empty surface with the text
+  // pinned to the top, which is what read as "crooked". Only shrink when the
+  // translation genuinely overflows the source box.
   useLayoutEffect(() => {
     const region = regionRef.current;
     if (!region) return;
@@ -41,10 +43,13 @@ export function TranslationRegion({
       element.style.fontSize = "";
       const boxHeight = (chip.height / 100) * regionHeight;
       let size = parseFloat(getComputedStyle(element).fontSize);
-      while (size > 11 && element.getBoundingClientRect().height > boxHeight + 1) {
+      while (size > 11 && element.getBoundingClientRect().height > boxHeight) {
         size = Math.max(11, size - 1);
         element.style.fontSize = `${size}px`;
       }
+      const textHeight = element.getBoundingClientRect().height;
+      const centeredTop = regionHeight * (chip.top / 100) + Math.max(0, (boxHeight - textHeight) / 2);
+      element.style.top = `${centeredTop}px`;
     });
   }, [chips]);
 
@@ -54,6 +59,8 @@ export function TranslationRegion({
       ref={regionRef}
       style={percentStyle(selection)}
     >
+      {/* Live stays see-through: OCR reads the target window directly, so painting
+          a captured frame here would only freeze the real screen behind the cards. */}
       {!live && (
         <div className="region-clip">
           <img
@@ -82,7 +89,6 @@ export function TranslationRegion({
             style={
               {
                 left: `${chip.left}%`,
-                top: `${chip.top}%`,
                 width: `${chip.width}%`,
                 "--box-h": `${chip.height}cqh`,
                 "--i": index,
