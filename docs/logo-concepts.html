@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Captr — logo exploration</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0f17;
+    --surface: #141a25;
+    --line: rgb(255 255 255 / 0.08);
+    --ink: #e8edf5;
+    --muted: #9fb0c8;
+    --faint: #71829c;
+    --brand: #5b9cff;        /* oklch(0.695 0.161 258.6) — committed in src/styles/index.css */
+    --brand-deep: #7c6bff;   /* oklch(0.622 0.212 283.6) */
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Noto Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { max-width: 1180px; margin: 0 auto; padding: clamp(28px, 5vw, 64px) 24px 132px; }
+  header h1 {
+    margin: 0 0 12px;
+    font-size: 2.25rem;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    line-height: 1.14;
+    text-wrap: balance;
+  }
+  .lede { margin: 0; max-width: 70ch; color: var(--muted); font-size: 1rem; }
+  .sources { margin: 14px 0 0; color: var(--faint); font-size: 0.76rem; }
+  .standards {
+    display: flex; flex-wrap: wrap; gap: 10px;
+    list-style: none; padding: 0; margin: 34px 0 40px;
+  }
+  .standards li {
+    flex: 1 1 176px; min-width: 176px;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: rgb(255 255 255 / 0.03); padding: 13px 15px;
+  }
+  .standards strong { display: block; font-size: 0.78rem; font-weight: 650; color: var(--ink); }
+  .standards span { display: block; font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 20px; }
+  .card {
+    border: 1px solid var(--line); border-radius: 16px;
+    background: var(--surface); padding: 20px;
+    transition: border-color 150ms ease, background-color 150ms ease;
+    cursor: pointer;
+  }
+  .card:hover { border-color: rgb(255 255 255 / 0.2); }
+  .card[data-selected="true"] {
+    border-color: var(--brand);
+    box-shadow: inset 0 0 0 1px var(--brand);
+    background: #161e2c;
+  }
+  .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .card-title { display: flex; gap: 12px; align-items: flex-start; }
+  .badge {
+    flex: 0 0 auto; width: 28px; height: 28px; border-radius: 8px;
+    display: grid; place-items: center; font-size: 0.8rem; font-weight: 700;
+    color: var(--brand); background: color-mix(in oklch, var(--brand) 18%, transparent);
+  }
+  .card h2 { margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; }
+  .metaphor { margin: 5px 0 0; color: var(--muted); font-size: 0.85rem; }
+  .pick, .copy {
+    border: 1px solid rgb(255 255 255 / 0.16); background: transparent; color: var(--ink);
+    border-radius: 999px; padding: 6px 13px; font: inherit; font-size: 0.78rem;
+    cursor: pointer; white-space: nowrap; transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+  }
+  .pick:hover, .copy:hover { border-color: var(--brand); color: var(--brand); }
+  .pick[aria-pressed="true"] { background: var(--brand); color: #08101f; border-color: var(--brand); font-weight: 650; }
+  .stage { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+  .surface {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; min-height: 168px; border-radius: 12px; padding: 14px;
+  }
+  .surface.dark { background: #0c1017; }
+  .surface.light { background: #eef1f6; }
+  .surface-label { align-self: flex-start; font-size: 0.7rem; color: var(--faint); }
+  .surface.light .surface-label { color: #5d6879; }
+  .surface svg { display: block; border-radius: 22%; }
+  .lockup {
+    display: flex; align-items: center; gap: 11px;
+    margin-top: 14px; padding: 13px 15px;
+    border: 1px solid var(--line); border-radius: 12px; background: rgb(255 255 255 / 0.025);
+  }
+  .lockup svg { display: block; border-radius: 24%; }
+  .lockup-name { font-size: 1.4rem; font-weight: 650; letter-spacing: -0.03em; }
+  .row-label { margin: 18px 0 9px; font-size: 0.78rem; font-weight: 600; color: var(--muted); }
+  .sizes, .mono {
+    display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px;
+    padding: 13px; border: 1px solid var(--line); border-radius: 12px;
+  }
+  .sizes { background: #0c1017; }
+  .size-item { display: flex; flex-direction: column; align-items: center; gap: 7px; font-size: 0.68rem; color: var(--faint); }
+  .size-item svg { display: block; border-radius: 22%; }
+  .mono { background: rgb(255 255 255 / 0.025); gap: 10px; }
+  .mono-chip { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 9px; }
+  .mono-chip svg { display: block; border-radius: 22%; }
+  .mono-chip.dark { background: #0c1017; color: #ffffff; }
+  .mono-chip.light { background: #eef1f6; color: #101828; }
+  .mono-chip.mid { background: #7a8699; color: #ffffff; }
+  .card-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+  .why { font-size: 0.76rem; color: var(--faint); text-align: right; }
+  .sticky {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 10;
+    display: flex; align-items: center; gap: 16px;
+    max-width: calc(100vw - 32px);
+    padding: 9px 9px 9px 18px;
+    border: 1px solid rgb(255 255 255 / 0.12); border-radius: 999px;
+    background: #161d2a; box-shadow: 0 14px 34px -16px rgb(0 0 0 / 0.85);
+    font-size: 0.84rem;
+  }
+  .sticky #footer-text { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sticky[data-selected="true"] #footer-text { color: var(--ink); }
+  .sticky button {
+    border: 0; border-radius: 999px; padding: 8px 15px;
+    background: var(--brand); color: #08101f; font: inherit; font-size: 0.8rem; font-weight: 650;
+    cursor: pointer; white-space: nowrap;
+  }
+  .sticky button:disabled { background: #2a3445; color: var(--faint); cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  @media (max-width: 560px) {
+    .grid { grid-template-columns: 1fr; }
+    .stage { grid-template-columns: 1fr; }
+    .sticky #footer-text { max-width: 46vw; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Four directions for the Captr mark</h1>
+    <p class="lede">Captr selects a region of the screen and puts the translation back where the source text was — locally, with the rest of the screen still visible. The mark has to carry <strong>capture</strong> and <strong>in-place replacement</strong>, read at 16&nbsp;px in the Windows tray, and survive with the colour stripped out.</p>
+    <p class="sources">Standards applied: Windows app-icon guidance · Tauri app icons · Apple HIG · GNOME HIG · IBM iconography. Colours are the committed app tokens (<code>#5b9cff</code> → <code>#7c6bff</code>).</p>
+  </header>
+
+  <ul class="standards">
+    <li><strong>One metaphor</strong><span>A single idea, few shapes, no illustration.</span></li>
+    <li><strong>16&nbsp;px first</strong><span>Designed on a 4&nbsp;px grid, checked at 16/24/32/48.</span></li>
+    <li><strong>No type in the icon</strong><span>The wordmark is a separate lockup, not baked in.</span></li>
+    <li><strong>Alpha-only mono</strong><span>Tray and macOS template use shape, not colour.</span></li>
+    <li><strong>Full-bleed tile</strong><span>Square source; the OS applies the corner mask.</span></li>
+  </ul>
+
+  <main class="grid" id="grid"></main>
+</div>
+
+<div class="sticky" id="footer" data-selected="false">
+  <span id="footer-text">Click a direction to choose it.</span>
+  <button id="footer-copy" type="button" disabled>Copy SVG</button>
+</div>
+
+<script>
+  const BRAND = "#5b9cff";
+  const DEEP = "#7c6bff";
+
+  const variants = [
+    {
+      id: "A",
+      name: "In Place",
+      metaphor: "A capture frame around a dim source line and a solid translation line in the same spot.",
+      why: "Most literal to the product; busiest at 16 px.",
+      glyph: (c) => `
+        <g fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 16 H19 Q16 16 16 19 V23"/>
+          <path d="M41 16 H45 Q48 16 48 19 V23"/>
+          <path d="M16 41 V45 Q16 48 19 48 H23"/>
+          <path d="M48 41 V45 Q48 48 45 48 H41"/>
+        </g>
+        <rect x="20" y="27" width="18" height="4" rx="2" fill="${c}" opacity=".62"/>
+        <rect x="20" y="36" width="24" height="4" rx="2" fill="${c}"/>`
+    },
+    {
+      id: "B",
+      name: "C-Frame",
+      metaphor: "One continuous crop bracket that doubles as the C in Captr, holding a single text line.",
+      why: "Fewest shapes; strongest tray and monochrome mark.",
+      glyph: (c) => `
+        <path d="M46 20 H30 Q22 20 22 28 V36 Q22 44 30 44 H46"
+              fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="28" y="30" width="14" height="4" rx="2" fill="${c}"/>`
+    },
+    {
+      id: "C",
+      name: "Text Cursor",
+      metaphor: "An I-beam inside two crop corners — select any text on the screen.",
+      why: "Clearest 'grab text anywhere' story; reads as an edit tool alone.",
+      glyph: (c) => `
+        <g fill="${c}">
+          <rect x="24" y="17" width="16" height="5" rx="2.5"/>
+          <rect x="30" y="21" width="4" height="22"/>
+          <rect x="24" y="38" width="16" height="5" rx="2.5"/>
+        </g>
+        <g fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" opacity=".7">
+          <path d="M50 30 V24 Q50 20 46 20 H41"/>
+          <path d="M14 34 V40 Q14 44 18 44 H23"/>
+        </g>`
+    },
+    {
+      id: "D",
+      name: "Overlay Tile",
+      metaphor: "A dim source tile under a solid translation tile, aligned to the same text line.",
+      why: "Best sense of depth; most generic of the four at small size.",
+      glyph: (c, mono) => `
+        <rect x="16" y="14" width="30" height="30" rx="7" fill="${c}" opacity=".5"/>
+        <rect x="22" y="20" width="30" height="30" rx="7" fill="${c}"/>
+        ${mono ? "" : `<rect x="29" y="28" width="16" height="4" rx="2" fill="${BRAND}"/>
+        <rect x="29" y="36" width="11" height="4" rx="2" fill="${BRAND}" opacity=".65"/>`}`
+    }
+  ];
+
+  function svgMarkup(v, { size = 64, mono = false, uid = "x" } = {}) {
+    const c = mono ? "currentColor" : "#ffffff";
+    const tile = mono
+      ? ""
+      : `<defs><linearGradient id="g-${uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${BRAND}"/><stop offset="1" stop-color="${DEEP}"/></linearGradient></defs><rect width="64" height="64" fill="url(#g-${uid})"/>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${size}" height="${size}" role="img" aria-label="Captr ${v.name} icon${mono ? ", monochrome" : ""}">${tile}${v.glyph(c, mono)}</svg>`;
+  }
+
+  document.getElementById("grid").innerHTML = variants.map((v) => `
+    <section class="card" data-id="${v.id}" aria-labelledby="title-${v.id}">
+      <div class="card-head">
+        <div class="card-title">
+          <span class="badge" aria-hidden="true">${v.id}</span>
+          <div>
+            <h2 id="title-${v.id}">${v.name}</h2>
+            <p class="metaphor">${v.metaphor}</p>
+          </div>
+        </div>
+        <button class="pick" type="button" data-pick="${v.id}" aria-pressed="false">Select</button>
+      </div>
+
+      <div class="stage">
+        <div class="surface dark"><span class="surface-label">Dark UI</span>${svgMarkup(v, { size: 112, uid: `${v.id}-dark` })}</div>
+        <div class="surface light"><span class="surface-label">Light OS chrome</span>${svgMarkup(v, { size: 112, uid: `${v.id}-light` })}</div>
+      </div>
+
+      <div class="lockup">${svgMarkup(v, { size: 36, uid: `${v.id}-word` })}<span class="lockup-name">Captr</span></div>
+
+      <div class="row-label">At actual size</div>
+      <div class="sizes">${[16, 24, 32, 48, 64].map((s) => `<div class="size-item">${svgMarkup(v, { size: s, uid: `${v.id}-s${s}` })}<span>${s}</span></div>`).join("")}</div>
+
+      <div class="row-label">Monochrome · tray &amp; template</div>
+      <div class="mono">
+        <div class="mono-chip dark">${svgMarkup(v, { size: 28, mono: true, uid: `${v.id}-m1` })}</div>
+        <div class="mono-chip light">${svgMarkup(v, { size: 28, mono: true, uid: `${v.id}-m2` })}</div>
+        <div class="mono-chip mid">${svgMarkup(v, { size: 28, mono: true, uid: `${v.id}-m3` })}</div>
+      </div>
+
+      <div class="card-actions">
+        <button class="copy" type="button" data-copy="${v.id}">Copy SVG</button>
+        <span class="why">${v.why}</span>
+      </div>
+    </section>`).join("");
+
+  let selected = null;
+  const footer = document.getElementById("footer");
+  const footerText = document.getElementById("footer-text");
+  const footerCopy = document.getElementById("footer-copy");
+
+  function select(id) {
+    selected = id;
+    document.querySelectorAll(".card").forEach((card) => {
+      const on = card.dataset.id === id;
+      card.dataset.selected = String(on);
+      const button = card.querySelector(".pick");
+      button.setAttribute("aria-pressed", String(on));
+      button.textContent = on ? "Selected" : "Select";
+    });
+    const v = variants.find((item) => item.id === id);
+    footer.dataset.selected = "true";
+    footerText.textContent = `Selected: ${id} — ${v.name}. Reply with ${id} and I'll export the icon set.`;
+    footerCopy.disabled = false;
+  }
+
+  async function copySvg(id, label) {
+    const v = variants.find((item) => item.id === id);
+    const markup = svgMarkup(v, { size: 64, uid: `captr-${id}` }).replace(/^<svg /, '<svg role="img" ');
+    try {
+      await navigator.clipboard.writeText(markup);
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = markup;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    }
+    if (label) {
+      const old = label.textContent;
+      label.textContent = "Copied";
+      setTimeout(() => { label.textContent = old; }, 1200);
+    }
+  }
+
+  document.addEventListener("click", (event) => {
+    const pick = event.target.closest("[data-pick]");
+    if (pick) { select(pick.dataset.pick); return; }
+    const copy = event.target.closest("[data-copy]");
+    if (copy) { copySvg(copy.dataset.copy, copy); return; }
+    const card = event.target.closest(".card");
+    if (card) { select(card.dataset.id); }
+  });
+
+  footerCopy.addEventListener("click", () => { if (selected) copySvg(selected); });
+</script>
+</body>
+</html>
