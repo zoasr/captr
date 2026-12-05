@@ -8,6 +8,7 @@ import { ChevronIcon } from "@/components/ui/Icons";
 import { GooSurface } from "@/components/ui/GooSurface";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cn } from "cn";
 
 type Props = {
   config: TranslationConfig;
@@ -35,7 +36,7 @@ export function OptionsPanel({
       animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
       exit={{ opacity: 0, y: -6, filter: "blur(4px)" }}
       transition={reduce ? { duration: 0.08 } : spring}
-      className="island-surface goo-backed absolute inset-x-0 top-[104px] bottom-11 z-10 !overflow-auto p-3"
+      className="island-surface goo-backed absolute inset-x-0 top-0 bottom-0 z-10 overflow-clip p-3"
     >
       <GooSurface headerHeight={28} />
       <div className="relative flex flex-col gap-2">
@@ -123,14 +124,20 @@ export function OptionsPanel({
             <Button
               variant="island"
               size="sm"
-              className="h-8 w-full text-[11px]"
+              className={cn("h-8 w-full text-[11px]", {
+                hidden: installed.some(
+                  (pkg) => `${pkg.sourceLanguage}-${pkg.targetLanguage}` === `${source}-${target}`,
+                ),
+              })}
               onClick={onInstall}
               disabled={!target || installBusy}
             >
               {installBusy ? "Installing…" : `Install ${source} → ${target || "target"}`}
             </Button>
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-[9px] tracking-wide text-island-faint uppercase">Installed</span>
+              <span className="text-[9px] tracking-wide text-island-faint uppercase">
+                Installed
+              </span>
               {installed.length === 0 ? (
                 <span className="text-[10px] text-island-muted">No local language packages</span>
               ) : (

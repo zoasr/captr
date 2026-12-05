@@ -15,34 +15,46 @@ import {
  * Window shape, edge snapping and hover peek for the floating toolbar.
  * All animation state lives in refs so the render state can stay minimal.
  */
-export function useToolbarPanel() {
+export function useToolbarPanel(initialDock: Dock = "none") {
   const [collapsed, setCollapsed] = useState(false);
-  const [dock, setDock] = useState<Dock>("none");
+  const [dock, setDock] = useState<Dock>(initialDock);
   const [peekOpen, setPeekOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const expandedRef = useRef(false);
   const optionsRef = useRef(false);
   const hoverRef = useRef(false);
   const collapsedRef = useRef(false);
-  const dockRef = useRef<Dock>("none");
+  const dockRef = useRef<Dock>(initialDock);
   const peekRef = useRef(false);
   const motionRef = useRef(0);
   const snapTimerRef = useRef<number | undefined>(undefined);
   const peekTimerRef = useRef<number | undefined>(undefined);
-  // setPosition emits onMoved as well. Without this guard the snap handler can
-  // re-evaluate a dock mid-animation and fight itself (Linux WMs report frame
-  // extents slightly differently, which makes that loop especially unstable).
+  // setSize and setPosition both emit onMoved. Without this guard the snap
+  // handler re-evaluates a dock mid-animation and fights itself.
   const programmaticMoveRef = useRef(0);
-  const focusedRef = useRef(true);
+  // A native Tauri drag owns the window while the mouse is held. A snap or
+  // hover-driven resize in that window cancels the drag, so defer both until up.
+  const pointerDownRef = useRef(false);
+  const pointerHoldTimerRef = useRef<number | undefined>(undefined);
+  const disposedRef = useRef(false);
 
   const applyPanel = useCallback(async () => {
     const generation = ++motionRef.current;
     const win = getCurrentWindow();
-    if (dockRef.current !== "none") {
-      programmaticMoveRef.current = performance.now() + MOTION_MS + 80;
-    }
+    // Arm this for every programmatic resize, not just docked ones — a floating
+    // panel opening options resizes too, and that onMoved must not read as a drag.
+    programmaticMoveRef.current = performance.now() + MOTION_MS + 80;
     const monitor = await currentMonitor();
     const scale = monitor?.scaleFactor ?? 1;
-    const shape = shapeFor(collapsedRef.current, dockRef.current, peekRef.current, optionsRef.current);
+    const shape = shapeFor(
+      collapsedRef.current,
+      dockRef.current,
+      optionsRef.current,
+      expandedRef.current,
+      peekRef.current,
+      monitor ?? undefined,
+    );
     const fromSize = await win.innerSize();
     const fromPos = dockRef.current === "none" ? null : await win.outerPosition();
     const toWidth = Math.round(shape.width * scale);
@@ -94,41 +106,63 @@ export function useToolbarPanel() {
     });
   }, []);
 
+  // Re-read the live position at evaluation time: the debounce may have fired
+  // mid-drag and bailed, leaving dock stale after the button comes up.
+  const evaluateSnap = useCallback(async () => {
+    if (disposedRef.current || pointerDownRef.current) return;
+    if (performance.now() < programmaticMoveRef.current) return;
+    const win = getCurrentWindow();
+    const [monitor, size, position] = await Promise.all([
+      currentMonitor(),
+      win.outerSize(),
+      win.outerPosition(),
+    ]);
+    if (!monitor) return;
+    const edge = touchedEdge(position, size, monitor);
+    if (edge === dockRef.current) return;
+    window.clearTimeout(peekTimerRef.current);
+    dockRef.current = edge;
+    setDock(edge);
+    peekRef.current = false;
+    setPeekOpen(false);
+    expandedRef.current = false;
+    setExpanded(false);
+    await applyPanel();
+  }, [applyPanel]);
+
   useEffect(() => {
-    let disposed = false;
     let unlisten: (() => void) | undefined;
+    disposedRef.current = false;
     getCurrentWindow()
-      .onMoved(({ payload }) => {
-        if (performance.now() < programmaticMoveRef.current) return;
+      .onMoved(() => {
         // Dragging the window is not a hover-leave; don't shrink it mid-drag.
         window.clearTimeout(peekTimerRef.current);
         window.clearTimeout(snapTimerRef.current);
-        snapTimerRef.current = window.setTimeout(async () => {
-          if (disposed) return;
-          const win = getCurrentWindow();
-          const [monitor, size] = await Promise.all([currentMonitor(), win.outerSize()]);
-          if (!monitor) return;
-          const edge = touchedEdge(payload, size, monitor);
-          if (edge === dockRef.current) return;
-          window.clearTimeout(peekTimerRef.current);
-          dockRef.current = edge;
-          setDock(edge);
-          peekRef.current = false;
-          setPeekOpen(false);
-          await applyPanel();
-        }, 120);
+        snapTimerRef.current = window.setTimeout(() => void evaluateSnap(), 120);
       })
       .then((fn) => {
-        if (disposed) fn();
+        if (disposedRef.current) fn();
         else unlisten = fn;
       });
     return () => {
-      disposed = true;
+      disposedRef.current = true;
       window.clearTimeout(snapTimerRef.current);
       window.clearTimeout(peekTimerRef.current);
       unlisten?.();
     };
-  }, [applyPanel]);
+  }, [evaluateSnap]);
+
+  // Apply the real shape on mount (the config size can differ from FULL) and
+  // again when the persisted dock arrives from the async load_settings call.
+  useEffect(() => {
+    dockRef.current = initialDock;
+    setDock(initialDock);
+    peekRef.current = false;
+    setPeekOpen(false);
+    expandedRef.current = false;
+    setExpanded(false);
+    void applyPanel();
+  }, [initialDock, applyPanel]);
 
   useEffect(() => {
     let disposed = false;
@@ -136,12 +170,10 @@ export function useToolbarPanel() {
     getCurrentWindow()
       .onFocusChanged(({ payload: focused }) => {
         if (disposed) return;
-        focusedRef.current = focused;
         if (!focused) {
-          // Clicking another app must not shrink the panel. The Rust side
-          // re-asserts always-on-top so it stays visible; cancelling the
-          // hover-leave timer keeps the current shape on screen too.
-          window.clearTimeout(peekTimerRef.current);
+          // Always-on-top keeps the panel visible over the other app, but a
+          // revealed docked strip must still retract to its resting tab.
+          setPeek(false);
         }
       })
       .then((fn) => {
@@ -154,12 +186,45 @@ export function useToolbarPanel() {
     };
   }, []);
 
+  useEffect(() => {
+    const release = () => {
+      window.clearTimeout(pointerHoldTimerRef.current);
+      pointerDownRef.current = false;
+      // A snap deferred past pointerup never re-runs on its own. Check again
+      // here so dock can't stay pinned to an edge the window has left.
+      window.clearTimeout(snapTimerRef.current);
+      snapTimerRef.current = window.setTimeout(() => void evaluateSnap(), 0);
+    };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    window.addEventListener("mouseup", release);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+      window.removeEventListener("mouseup", release);
+      window.removeEventListener("blur", release);
+      window.clearTimeout(pointerHoldTimerRef.current);
+    };
+  }, [evaluateSnap]);
+
   function setHover(hovering: boolean) {
     hoverRef.current = hovering;
   }
 
+  function holdPointer() {
+    pointerDownRef.current = true;
+    window.clearTimeout(pointerHoldTimerRef.current);
+    // If the OS eats the release after a native drag, don't suppress snapping forever.
+    pointerHoldTimerRef.current = window.setTimeout(() => {
+      pointerDownRef.current = false;
+      window.clearTimeout(snapTimerRef.current);
+      snapTimerRef.current = window.setTimeout(() => void evaluateSnap(), 0);
+    }, 5000);
+  }
+
   function setPeek(next: boolean) {
-    if (dockRef.current === "none") return;
+    if (dockRef.current === "none" || pointerDownRef.current) return;
     window.clearTimeout(peekTimerRef.current);
     if (next) {
       if (peekRef.current) return;
@@ -168,9 +233,7 @@ export function useToolbarPanel() {
       void applyPanel();
       return;
     }
-    // A focus loss is not a real "leave": the user is interacting with another
-    // app, and the panel must stay visible instead of collapsing away.
-    if (!focusedRef.current || !peekRef.current || optionsRef.current) return;
+    if (!peekRef.current || optionsRef.current || expandedRef.current) return;
     peekTimerRef.current = window.setTimeout(() => {
       // Re-check: options may have been opened while the timer was pending.
       if (optionsRef.current) return;
@@ -180,14 +243,38 @@ export function useToolbarPanel() {
     }, PEEK_LEAVE_MS);
   }
 
-  async function toggleCollapse() {
+  // Docked: leave the pinned card and return to the resting tab, without
+  // touching the floating pill preference. Floating: collapse to the pill.
+  async function collapsePanel() {
     window.clearTimeout(peekTimerRef.current);
-    collapsedRef.current = !collapsedRef.current;
-    setCollapsed(collapsedRef.current);
+    if (dockRef.current !== "none") {
+      expandedRef.current = false;
+      setExpanded(false);
+      // Keep the tab revealed while the pointer is still over the window;
+      // otherwise it disappears until the pointer leaves and returns.
+      peekRef.current = hoverRef.current;
+      setPeekOpen(peekRef.current);
+    } else {
+      collapsedRef.current = true;
+      setCollapsed(true);
+      peekRef.current = false;
+      setPeekOpen(false);
+    }
+    optionsRef.current = false;
+    setOptionsOpen(false);
+    await applyPanel();
+  }
+
+  async function expandFromPill() {
+    window.clearTimeout(peekTimerRef.current);
+    collapsedRef.current = false;
+    setCollapsed(false);
     peekRef.current = false;
     setPeekOpen(false);
     optionsRef.current = false;
     setOptionsOpen(false);
+    expandedRef.current = false;
+    setExpanded(false);
     await applyPanel();
   }
 
@@ -216,6 +303,9 @@ export function useToolbarPanel() {
     setOptionsOpen(false);
     peekRef.current = true;
     setPeekOpen(true);
+    // Clicking pins the full panel open; hovering alone only reveals the strip.
+    expandedRef.current = true;
+    setExpanded(true);
     await applyPanel();
   }
 
@@ -226,6 +316,8 @@ export function useToolbarPanel() {
     setDock(DEFAULT_DOCK);
     peekRef.current = false;
     setPeekOpen(false);
+    expandedRef.current = false;
+    setExpanded(false);
     await applyPanel();
   }
 
@@ -234,9 +326,12 @@ export function useToolbarPanel() {
     dock,
     peekOpen,
     optionsOpen,
+    expanded,
     setHover,
+    holdPointer,
     setPeek,
-    toggleCollapse,
+    collapsePanel,
+    expandFromPill,
     toggleOptions,
     expandFromPeek,
     dockForSelection,

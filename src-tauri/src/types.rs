@@ -57,6 +57,9 @@ pub struct AppSettings {
 	pub target_language: String,
 	/// Whether live mode is enabled in the UI.
 	pub live_mode: bool,
+	/// Last screen edge the toolbar was docked to; `none` when floating.
+	#[serde(default)]
+	pub dock: String,
 	/// Translation provider settings, including keychain-loaded `apiKey`.
 	pub translation_config: TranslationConfig,
 }
@@ -67,6 +70,7 @@ impl Default for AppSettings {
 			source_language: "en".to_owned(),
 			target_language: String::new(),
 			live_mode: true,
+			dock: "none".to_owned(),
 			translation_config: TranslationConfig::default(),
 		}
 	}

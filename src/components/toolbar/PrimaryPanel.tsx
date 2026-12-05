@@ -8,6 +8,7 @@ import {
   CollapseIcon,
   CropIcon,
   DownloadIcon,
+  ExpandIcon,
   GearIcon,
   GripIcon,
 } from "@/components/ui/Icons";
@@ -30,6 +31,7 @@ type Props = {
   clearLabel: string;
   primaryDisabled: boolean;
   onPrimary: () => void;
+  onResize: () => void;
   onClear: () => void;
   onCollapse: () => void;
   onToggleOptions: () => void;
@@ -50,16 +52,24 @@ export function PrimaryPanel({
   clearLabel,
   primaryDisabled,
   onPrimary,
+  onResize,
   onClear,
   onCollapse,
   onToggleOptions,
 }: Props) {
   const reduce = useReducedMotion();
   return (
-    <div className="island-surface goo-backed relative z-10 flex h-[98px] shrink-0 flex-col justify-center gap-2 px-3 py-2">
+    <div
+      data-tauri-drag-region="deep"
+      className="island-surface goo-backed relative z-10 flex h-[98px] shrink-0 cursor-grab touch-none flex-col justify-center gap-2 px-3 py-2 active:cursor-grabbing"
+    >
       <GooSurface headerHeight={40} />
       <div className="relative flex h-7 items-center gap-1.5">
-        <span className="flex shrink-0 cursor-grab items-center text-island-faint" title="Drag to move">
+        <span
+          title="Drag to move"
+          aria-label="Drag to move"
+          className="flex h-7 w-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-[8px] bg-white/[0.05] text-island-faint transition-colors hover:bg-white/[0.12] hover:text-island-ink active:cursor-grabbing [&_svg]:size-3.5"
+        >
           <GripIcon />
         </span>
         <span className="status-tick h-4 w-0.5 shrink-0" aria-hidden="true" />
@@ -127,6 +137,17 @@ export function PrimaryPanel({
           onClick={onToggleOptions}
         >
           <GearIcon />
+        </SpringButton>
+
+        <SpringButton
+          variant="icon"
+          size="icon"
+          className="size-8"
+          title="Resize region"
+          aria-label="Resize region"
+          onClick={onResize}
+        >
+          <ExpandIcon />
         </SpringButton>
 
         <SpringButton

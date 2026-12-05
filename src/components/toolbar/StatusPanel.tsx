@@ -8,10 +8,10 @@ type Props = { live: boolean; status: WorkerStatus | null };
 export function StatusPanel({ live, status }: Props) {
   const reduce = useReducedMotion();
   return (
-    <div className="goo-backed absolute bottom-0 left-1/2 z-0 flex h-[38px] w-[260px] -translate-x-1/2 items-center justify-between gap-2 rounded-[12px] border border-[#3a4658] bg-[#0a0e16]/95 px-3 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.9)]">
-      <GooSurface headerHeight={38} />
+    <div className="goo-backed absolute -bottom-10 left-1/2 z-0 flex h-9.5 w-[calc(100%-56px)] -translate-x-1/2 items-center justify-between gap-2.5 px-3">
+      <GooSurface headerHeight={38} expanded={false} />
       <span
-        className={`inline-flex items-center gap-1.5 text-[9px] font-semibold tracking-[0.08em] uppercase ${live ? "text-brand" : "text-island-muted"}`}
+        className={`inline-flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.1em] uppercase ${live ? "text-brand" : "text-island-muted"}`}
       >
         <motion.span
           animate={
@@ -26,13 +26,14 @@ export function StatusPanel({ live, status }: Props) {
         />
         {live ? "Live" : "Standby"}
       </span>
+      <span className="h-3 w-px shrink-0 bg-white/10" aria-hidden="true" />
       {status ? (
         <span className="inline-flex items-center gap-1">
           <StatusChip label="OCR" state={status.ocr} />
           <StatusChip label="TR" state={status.translation} />
         </span>
       ) : (
-        <span className="island-shimmer rounded-full bg-white/5 px-2 py-1 text-[9px] text-island-muted">
+        <span className="island-shimmer rounded-full bg-white/5 px-2 py-1 text-[10px] text-island-muted">
           Warming up…
         </span>
       )}

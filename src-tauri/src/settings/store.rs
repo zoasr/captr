@@ -41,6 +41,9 @@ pub struct StoredSettings {
 	pub target_language: String,
 	/// Whether live mode is enabled.
 	pub live_mode: bool,
+	/// Last dock edge; `None` on older settings files means floating.
+	#[serde(default)]
+	pub dock: Option<String>,
 	/// Non-secret translation config; `None` uses defaults.
 	pub translation_config: Option<StoredTranslationConfig>,
 }
@@ -52,6 +55,7 @@ impl Default for StoredSettings {
 			source_language: "en".to_owned(),
 			target_language: String::new(),
 			live_mode: true,
+			dock: Some("none".to_owned()),
 			translation_config: Some(StoredTranslationConfig {
 				provider: defaults.provider,
 				endpoint: defaults.endpoint,
@@ -68,6 +72,7 @@ impl From<&AppSettings> for StoredSettings {
 			source_language: settings.source_language.clone(),
 			target_language: settings.target_language.clone(),
 			live_mode: settings.live_mode,
+			dock: Some(settings.dock.clone()),
 			translation_config: Some(StoredTranslationConfig {
 				provider: settings.translation_config.provider.clone(),
 				endpoint: settings.translation_config.endpoint.clone(),
@@ -96,5 +101,20 @@ mod tests {
 		let json = serde_json::to_string(&StoredSettings::from(&settings)).unwrap();
 		assert!(!json.contains("secret"));
 		assert!(json.contains("\"provider\":\"local\""));
+	}
+
+	#[test]
+	fn dock_round_trips_and_older_files_default_to_floating() {
+		let mut settings = AppSettings::default();
+		settings.dock = "left".to_owned();
+		let json = serde_json::to_string(&StoredSettings::from(&settings)).unwrap();
+		let stored: StoredSettings = serde_json::from_str(&json).unwrap();
+		assert_eq!(stored.dock.as_deref(), Some("left"));
+
+		let old: StoredSettings = serde_json::from_str(
+			r#"{"sourceLanguage":"en","targetLanguage":"","liveMode":true}"#,
+		)
+		.unwrap();
+		assert_eq!(old.dock, None);
 	}
 }

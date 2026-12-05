@@ -3,14 +3,15 @@
 use crate::capture::capture_primary_monitor;
 use crate::state::{ImageState, LiveState, SessionState};
 use crate::window::{reassert_always_on_top, restore_input};
-use crate::types::{OverlaySession, TranslationConfig};
+use crate::types::{OverlaySession, Rect, TranslationConfig};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State};
 
 /// `start_selection`: start overlay selection on primary monitor.
 ///
-/// JS `invoke("start_selection",{sourceLanguage,targetLanguage,translationConfig,live})`.
+/// JS `invoke("start_selection",{sourceLanguage,targetLanguage,translationConfig,live,initialRect})`.
 /// `live_state.begin` + `live-stopped`. ponytail one-shot hide overlay+`main`, never per frame.
-/// `capture_primary_monitor`; store `ImageState`; `OverlaySession{capture,…rect:None,live}`;
+/// `capture_primary_monitor`; store `ImageState`; `OverlaySession{capture,…rect:initialRect,live}`.
+/// `initialRect` seeds the previous region so reselecting resizes rather than redraws;
 /// overlay `PhysicalPosition(monitor_x,y)` + `PhysicalSize(width,height)`; `set_ignore_cursor_events(false)`;
 /// `show`+`set_focus`; `emit_to("overlay","overlay-start",session)`. `Overlay window is missing`.
 #[tauri::command]
@@ -24,6 +25,7 @@ pub fn start_selection(
     target_language: String,
     translation_config: TranslationConfig,
     live: bool,
+    initial_rect: Option<Rect>,
 ) -> Result<(), String> {
     let _ = live_state.begin();
     let _ = app.emit("live-stopped", ());
@@ -42,7 +44,7 @@ pub fn start_selection(
         source_language,
         target_language,
         translation_config,
-        rect: None,
+        rect: initial_rect,
         live,
     };
     *state.inner().0.lock().map_err(|e| e.to_string())? = Some(session.clone());
@@ -80,22 +82,36 @@ pub fn get_session(state: State<'_, SessionState>) -> Option<OverlaySession> {
     state.inner().0.lock().ok()?.clone()
 }
 
-/// `end_overlay`: cancel live, clear session/image, restore toolbar.
+/// `end_overlay`: cancel live, store committed `rect`, restore toolbar.
 ///
-/// `live_state.begin`, `live-stopped`, clear `SessionState`+`ImageState`, overlay
-/// `set_ignore_cursor_events(true)`, `hide` if `hide`, `main` `show`+`set_focus`.
+/// `live_state.begin`, `live-stopped`, set `SessionState.rect`; clear session+image
+/// only when `hide` (Esc / Clear), so a translated one-shot can seed a resize.
+/// overlay `set_ignore_cursor_events(true)`, `hide` if `hide`, `main` `show`+`set_focus`.
 #[tauri::command]
 pub fn end_overlay(
     app: AppHandle,
     state: State<'_, SessionState>,
     image_state: State<'_, ImageState>,
     live_state: State<'_, LiveState>,
+    rect: Option<Rect>,
     hide: bool,
 ) -> Result<(), String> {
     let _ = live_state.begin();
     let _ = app.emit("live-stopped", ());
-    *state.inner().0.lock().map_err(|e| e.to_string())? = None;
-    *image_state.inner().0.lock().map_err(|e| e.to_string())? = None;
+    // Keep the committed region on a translated one-shot so it can seed a resize.
+    // Only an explicit dismiss (Esc / Clear) drops the session and captured image.
+    {
+        let mut guard = state.inner().0.lock().map_err(|e| e.to_string())?;
+        if let Some(session) = guard.as_mut() {
+            session.rect = rect;
+        }
+        if hide {
+            *guard = None;
+        }
+    }
+    if hide {
+        *image_state.inner().0.lock().map_err(|e| e.to_string())? = None;
+    }
     if let Some(overlay) = app.get_webview_window("overlay") {
         overlay
             .set_ignore_cursor_events(true)

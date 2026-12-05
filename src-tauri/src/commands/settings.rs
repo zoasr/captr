@@ -25,10 +25,16 @@ pub fn load_settings(app: AppHandle) -> Result<AppSettings, String> {
 	} else {
 		saved.provider
 	};
+	// Ignore any unknown edge that might come from an older/hand-edited file.
+	let dock = stored
+		.dock
+		.filter(|edge| matches!(edge.as_str(), "left" | "right" | "top" | "bottom"))
+		.unwrap_or_else(|| "none".to_owned());
 	Ok(AppSettings {
 		source_language: stored.source_language,
 		target_language: stored.target_language,
 		live_mode: stored.live_mode,
+		dock,
 		translation_config: TranslationConfig {
 			api_key: load_api_key(&provider),
 			provider,

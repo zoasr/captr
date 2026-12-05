@@ -4,7 +4,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { DEFAULT_TRANSLATION_CONFIG } from "../../constants";
 import { useWorkerStatus } from "../../hooks/useWorkerStatus";
-import type { AppSettings, InstalledPackage, OverlaySession, TranslationConfig } from "../../types";
+import type { Dock } from "../../lib/geometry";
+import type { AppSettings, InstalledPackage, OverlaySession, Rect, TranslationConfig } from "../../types";
 import { FullPanel } from "./FullPanel";
 import { OptionsPanel } from "./OptionsPanel";
 import { PeekPanel } from "./PeekPanel";
@@ -28,19 +29,23 @@ export function Toolbar() {
   const [packagesLoaded, setPackagesLoaded] = useState(false);
   const [installBusy, setInstallBusy] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [savedDock, setSavedDock] = useState<Dock>("none");
 
   const {
     collapsed,
     dock,
     peekOpen,
     optionsOpen,
+    expanded,
     setHover,
+    holdPointer,
     setPeek,
-    toggleCollapse,
+    collapsePanel,
+    expandFromPill,
     toggleOptions,
     expandFromPeek,
     dockForSelection,
-  } = useToolbarPanel();
+  } = useToolbarPanel(savedDock);
 
   function updateConfig(patch: Partial<TranslationConfig>) {
     setTranslationConfig((current) => ({ ...current, ...patch }));
@@ -54,6 +59,7 @@ export function Toolbar() {
         setSource(saved.sourceLanguage || "en");
         setTarget(saved.targetLanguage);
         setLiveMode(saved.liveMode);
+        setSavedDock(saved.dock);
         setTranslationConfig({ ...DEFAULT_TRANSLATION_CONFIG, ...saved.translationConfig });
       })
       .catch(() => {})
@@ -68,11 +74,17 @@ export function Toolbar() {
   useEffect(() => {
     if (!settingsLoaded) return;
     const timer = window.setTimeout(() => {
-      const settings: AppSettings = { sourceLanguage: source, targetLanguage: target, liveMode, translationConfig };
+      const settings: AppSettings = {
+        sourceLanguage: source,
+        targetLanguage: target,
+        liveMode,
+        dock,
+        translationConfig,
+      };
       void invoke("save_settings", { settings }).catch((e) => setError(String(e)));
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [source, target, liveMode, translationConfig, settingsLoaded]);
+  }, [source, target, liveMode, dock, translationConfig, settingsLoaded]);
 
   useEffect(() => {
     invoke<InstalledPackage[]>("list_translation_packages")
@@ -139,21 +151,36 @@ export function Toolbar() {
     };
   }, [source, target, translationConfig]);
 
-  async function selectArea() {
+  async function selectArea(initialRect?: Rect | null) {
     setBusy(true);
     setError("");
     await dockForSelection();
     try {
+      // Re-entering selection starts from the last committed region when one exists.
+      const current =
+        initialRect === undefined
+          ? (await invoke<OverlaySession | null>("get_session").catch(() => null))?.rect ?? null
+          : initialRect;
       await invoke("start_selection", {
         sourceLanguage: source,
         targetLanguage: target,
         translationConfig,
         live: liveMode,
+        initialRect: current,
       });
     } catch (e) {
       setError(String(e));
     }
     setBusy(false);
+  }
+
+  async function resizeRegion() {
+    const session = await invoke<OverlaySession | null>("get_session").catch(() => null);
+    if (!session?.rect) {
+      setError("Translate a region first, then resize it.");
+      return;
+    }
+    await selectArea(session.rect);
   }
 
   async function clear() {
@@ -165,9 +192,10 @@ export function Toolbar() {
     }
   }
 
-  const showFull = !collapsed && (dock === "none" || peekOpen || optionsOpen);
-  const showPill = collapsed && (dock === "none" || peekOpen || optionsOpen);
-  const showPeek = dock !== "none" && !peekOpen && !optionsOpen;
+  // Docked: hovering reveals the full card; the rail is only the resting state.
+  const showFull = optionsOpen || expanded || (dock === "none" ? !collapsed : peekOpen);
+  const showPill = dock === "none" && collapsed;
+  const showPeek = dock !== "none" && !expanded && !optionsOpen && !peekOpen;
   const needsLocalInstall =
     packagesLoaded &&
     translationConfig.provider === "local" &&
@@ -215,14 +243,20 @@ export function Toolbar() {
     clearLabel,
     primaryDisabled,
     onPrimary: primaryAction,
+    onResize: () => void resizeRegion(),
     onClear: () => void clear(),
   };
 
   return (
     <div
-      className="relative h-full w-full cursor-grab touch-none select-none active:cursor-grabbing"
+      className="relative h-full w-full select-none"
       data-status={panelStatus}
-      data-tauri-drag-region="deep"
+      onPointerDownCapture={(event) => {
+        // Native selects open an OS popup that can swallow pointerup; treating
+        // that as a held drag blocks peek for the whole 5s failsafe window.
+        if ((event.target as HTMLElement).closest("select, input, textarea")) return;
+        holdPointer();
+      }}
       onPointerEnter={() => {
         setHover(true);
         setPeek(true);
@@ -238,7 +272,7 @@ export function Toolbar() {
             <PrimaryPanel
               {...shared}
               optionsOpen={optionsOpen}
-              onCollapse={() => void toggleCollapse()}
+              onCollapse={() => void collapsePanel()}
               onToggleOptions={() => void toggleOptions()}
             />
             <AnimatePresence initial={false}>
@@ -260,7 +294,7 @@ export function Toolbar() {
               <motion.div
                 initial={{ opacity: 0, y: 5 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="absolute bottom-[40px] left-2 z-20 w-max max-w-[calc(100%-16px)] rounded-[10px] border border-brand/30 bg-[#14243a]/95 px-2.5 py-1.5 text-[10px] text-[#d6e6ff] shadow-lg backdrop-blur-xl"
+                className="absolute bottom-10 left-2 z-20 w-max max-w-[calc(100%-16px)] rounded-[10px] border border-brand/30 bg-[#14243a]/95 px-2.5 py-1.5 text-[10px] text-[#d6e6ff] shadow-lg backdrop-blur-xl"
               >
                 {notice}
               </motion.div>
@@ -269,7 +303,7 @@ export function Toolbar() {
               <motion.div
                 initial={{ opacity: 0, y: 5 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="absolute bottom-[40px] left-2 z-20 w-max max-w-[calc(100%-16px)] rounded-[10px] border border-danger/40 bg-[#451a1a]/95 px-2.5 py-1.5 text-[10px] text-[#fecaca] shadow-lg backdrop-blur-xl"
+                className="absolute bottom-10 left-2 z-20 w-max max-w-[calc(100%-16px)] rounded-[10px] border border-danger/40 bg-[#451a1a]/95 px-2.5 py-1.5 text-[10px] text-[#fecaca] shadow-lg backdrop-blur-xl"
               >
                 {error}
               </motion.div>
@@ -277,9 +311,7 @@ export function Toolbar() {
           </FullPanel>
         )}
 
-        {showPill && (
-          <PillPanel key="pill" {...shared} onExpand={() => void toggleCollapse()} />
-        )}
+        {showPill && <PillPanel key="pill" {...shared} onExpand={() => void expandFromPill()} />}
 
         {showPeek && (
           <PeekPanel
@@ -287,6 +319,7 @@ export function Toolbar() {
             source={source}
             target={target}
             live={live}
+            dock={dock}
             onExpand={() => void expandFromPeek()}
           />
         )}
