@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Captr logo">
+  <title>Captr: in place</title>
+  <!-- Glyph paths from the Heroicons "language" outline icon, MIT License, heroicons.com -->
+  <defs>
+    <mask id="frameMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <g fill="none" stroke="#ffffff" stroke-width="80" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M368 256 H304 Q256 256 256 304 V368"/>
+        <path d="M656 256 H720 Q768 256 768 304 V368"/>
+        <path d="M256 656 V720 Q256 768 304 768 H368"/>
+        <path d="M768 656 V720 Q768 768 720 768 H656"/>
+      </g>
+    </mask>
+    <mask id="ringMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <circle cx="512" cy="512" r="208" fill="none" stroke="#ffffff" stroke-width="48"/>
+    </mask>
+    <linearGradient id="tileBg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1024">
+      <stop offset="0" stop-color="#1e1e1e"/>
+      <stop offset="1" stop-color="#161616"/>
+    </linearGradient>
+    <linearGradient id="discLight" gradientUnits="userSpaceOnUse" x1="0" y1="352" x2="0" y2="672">
+      <stop offset="0" stop-color="#6aa5ff"/>
+      <stop offset="1" stop-color="#4f90f5"/>
+    </linearGradient>
+    <linearGradient id="edgeLight" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="520">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="edgeShade" gradientUnits="userSpaceOnUse" x1="0" y1="460" x2="0" y2="1024">
+      <stop offset="0" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.35"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#tileBg)"/>
+  <rect x="6" y="6" width="1012" height="1012" rx="225" fill="none" stroke="url(#edgeShade)" stroke-width="12"/>
+  <rect x="6" y="6" width="1012" height="1012" rx="225" fill="none" stroke="url(#edgeLight)" stroke-width="12"/>
+  <g mask="url(#frameMask)">
+    <g fill="none" stroke="#eef4ff" stroke-width="80" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M368 256 H304 Q256 256 256 304 V368"/>
+      <path d="M656 256 H720 Q768 256 768 304 V368"/>
+      <path d="M256 656 V720 Q256 768 304 768 H368"/>
+      <path d="M768 656 V720 Q768 768 720 768 H656"/>
+    </g>
+    <g transform="translate(0 22)" fill="none" stroke="#8fa2ba" stroke-width="80" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M368 256 H304 Q256 256 256 304 V368"/>
+      <path d="M656 256 H720 Q768 256 768 304 V368"/>
+      <path d="M256 656 V720 Q256 768 304 768 H368"/>
+      <path d="M768 656 V720 Q768 768 720 768 H656"/>
+    </g>
+    <g transform="translate(0 -22)" fill="none" stroke="#ffffff" stroke-width="80" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M368 256 H304 Q256 256 256 304 V368"/>
+      <path d="M656 256 H720 Q768 256 768 304 V368"/>
+      <path d="M256 656 V720 Q256 768 304 768 H368"/>
+      <path d="M768 656 V720 Q768 768 720 768 H656"/>
+    </g>
+  </g>
+  <g mask="url(#ringMask)">
+    <circle cx="512" cy="512" r="208" fill="none" stroke="#eef4ff" stroke-width="48"/>
+    <circle transform="translate(0 12)" cx="512" cy="512" r="208" fill="none" stroke="#8fa2ba" stroke-width="48"/>
+    <circle transform="translate(0 -12)" cx="512" cy="512" r="208" fill="none" stroke="#ffffff" stroke-width="48"/>
+  </g>
+  <circle cx="512" cy="512" r="160" fill="url(#discLight)"/>
+  <g transform="translate(512 512) scale(11.4) translate(-12 -12)" fill="none" stroke="#1a1a1a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m10.5 21 5.25-11.25L21 21m-9-3h7.5M3 5.621a48.474 48.474 0 0 1 6-.371m0 0c1.12 0 2.233.038 3.334.114M9 5.25V3m3.334 2.364C11.176 10.658 7.69 15.08 3 17.502m9.334-12.138c.896.061 1.785.147 2.666.257m-4.589 8.495a18.023 18.023 0 0 1-3.827-5.802"/>
+  </g>
+</svg>
