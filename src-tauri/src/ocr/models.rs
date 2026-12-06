@@ -4,9 +4,9 @@ use super::dictionary::ensure_dictionary;
 use super::download::download_if_missing;
 use std::path::{Path, PathBuf};
 
-/// Model root. `SCREEN_TRANSLATOR_MODEL_DIR`, else `LOCALAPPDATA`/`HOME`/temp + `captr/ocr-models`.
+/// Model root. `CAPTR_MODEL_DIR`, else `LOCALAPPDATA`/`HOME`/temp + `captr/ocr-models`.
 pub fn model_root() -> Result<PathBuf, String> {
-    if let Some(directory) = std::env::var_os("SCREEN_TRANSLATOR_MODEL_DIR") {
+    if let Some(directory) = std::env::var_os("CAPTR_MODEL_DIR") {
         let path = PathBuf::from(directory);
         // A relative override would be resolved against the dev command's CWD
         // (`src-tauri`), yielding paths like `src-tauri/…/det.onnx`. Anchor it

@@ -1,12 +1,12 @@
 [package]
 name = "captr"
 version = "0.1.0"
-description = "Offline-first desktop screen translator"
-authors = ["Screen Translator"]
+description = "Offline-first desktop translator"
+authors = ["Captr"]
 edition = "2021"
 
 [lib]
-name = "screen_translator_lib"
+name = "captr_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

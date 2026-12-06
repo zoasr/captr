@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default permissions for the Screen Translator windows",
+  "description": "Default permissions for the Captr windows",
   "windows": ["main", "overlay"],
   "permissions": [
     "core:default",

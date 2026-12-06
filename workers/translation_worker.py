@@ -42,7 +42,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 TRANSLATORS = {}
 # Safety valve for runaway growth, not a target: a loaded Argos pair is ~1 GB
 # private, so the old 1024 cap recycled a healthy worker after every request.
-MEMORY_LIMIT_MB = int(os.environ.get("SCREEN_TRANSLATOR_TRANSLATION_MEMORY_MB", "4096"))
+MEMORY_LIMIT_MB = int(os.environ.get("CAPTR_TRANSLATION_MEMORY_MB", "4096"))
 CLOUD_LANG_CODES = {"zh-cht": "zh-TW"}
 OPENAI_DEFAULT = "https://api.openai.com/v1"
 LIBRETRANSLATE_DEFAULT = "https://translate.argosopentech.com"

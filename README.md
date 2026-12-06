@@ -1,6 +1,6 @@
-# Screen Translator
+# Captr
 
-Windows-first, offline-first desktop screen translator. A floating toolbar lets you drag over any region of the primary monitor; recognized text is translated offline and shown in place on a transparent, click-through desktop overlay.
+Windows-first, offline-first desktop translator. A floating toolbar lets you drag over any region of the primary monitor; recognized text is translated offline and shown in place on a transparent, click-through desktop overlay.
 
 > Prototype: primary monitor only. Global shortcut, continuous monitoring, and packaged Python sidecars are subsequent milestones.
 
@@ -34,10 +34,10 @@ uv sync --frozen
 pnpm tauri dev
 ```
 
-The Rust process locates Python using `SCREEN_TRANSLATOR_PYTHON` if set, otherwise `python`. Set it to the uv-created environment if plain `python` is not on PATH:
+The Rust process locates Python using `CAPTR_PYTHON` if set, otherwise `python`. Set it to the uv-created environment if plain `python` is not on PATH:
 
 ```powershell
-$env:SCREEN_TRANSLATOR_PYTHON = (Resolve-Path .venv\Scripts\python.exe).Path
+$env:CAPTR_PYTHON = (Resolve-Path .venv\Scripts\python.exe).Path
 pnpm tauri dev
 ```
 

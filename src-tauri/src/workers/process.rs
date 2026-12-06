@@ -20,7 +20,7 @@ pub struct ChildProcess {
 /// `current_exe` with `--ocr-worker`; Python spawns `python_executable() script_path`.
 /// stdin/stdout/stderr are piped. A detached thread forwards stderr lines as
 /// `[script] line` on `eprintln!`. stdout is reserved for NDJSON. Errors:
-/// `Could not resolve app executable`, `Could not start worker … Check SCREEN_TRANSLATOR_PYTHON…`,
+/// `Could not resolve app executable`, `Could not start worker … Check CAPTR_PYTHON…`,
 /// `Worker stdout is unavailable`. `Worker stdin is unavailable` is reported at call time.
 pub fn spawn_child_process(script: &str) -> Result<ChildProcess, String> {
 	let script_path = paths::workers_dir().join(script);
@@ -42,7 +42,7 @@ pub fn spawn_child_process(script: &str) -> Result<ChildProcess, String> {
 		.spawn()
 		.map_err(|e| {
 			format!(
-				"Could not start worker: {e}. Check SCREEN_TRANSLATOR_PYTHON for Python workers."
+				"Could not start worker: {e}. Check CAPTR_PYTHON for Python workers."
 			)
 		})?;
 	let stdout = BufReader::new(child.stdout.take().ok_or("Worker stdout is unavailable")?);

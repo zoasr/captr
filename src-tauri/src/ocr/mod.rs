@@ -1,6 +1,6 @@
 //! Native OCR worker child-process mode (`ppocr-rs`).
 //!
-//! `screen_translator_lib::run` dispatches `--ocr-worker` to `run_worker`. Parent
+//! `captr_lib::run` dispatches `--ocr-worker` to `run_worker`. Parent
 //! `workers::spawn_child_process` re-executes `current_exe --ocr-worker` for sentinel
 //! `"ocr_worker.rs"`. Worker speaks newline-delimited JSON on stdin/stdout; stdout is
 //! machine-only; logs go to stderr (`[ocr]`). Actions `warm` + `ocr`. `warm` → `{"ok":true}`;

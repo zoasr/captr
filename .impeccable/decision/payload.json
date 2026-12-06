@@ -156,7 +156,7 @@
     "palette": ["#0b101a", "#ffffff", "#60a5fa"],
     "materials": ["translucent chip", "blue hairline"],
     "viewport": "Captured region with the familiar rounded translucent chips and a slim toast at the top; the standard arrangement at full craft.",
-    "risk": "Indistinguishable from what screen translators already ship by design.",
+    "risk": "Indistinguishable from what existing translation tools already ship by design.",
     "wireframe": {
       "cols": 12,
       "rows": 10,

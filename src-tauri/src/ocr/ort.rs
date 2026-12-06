@@ -8,7 +8,7 @@
 //! the OCR worker can start without manual environment setup.
 //!
 //! Search order: `ORT_DYLIB_PATH` (explicit override, honored as-is) →
-//! `SCREEN_TRANSLATOR_ORT_DLL` / `ORT_LIB_LOCATION` directories → next to the
+//! `CAPTR_ORT_DLL` / `ORT_LIB_LOCATION` directories → next to the
 //! executable (dev/production layout) → the `ort.pyke.io/dfbin` cache. A bare
 //! name is left untouched so the system loader can still find it.
 
@@ -77,7 +77,7 @@ pub fn configure() -> Result<PathBuf, String> {
 	}
 	let name = library_name();
 	let mut directories = Vec::new();
-	for variable in ["SCREEN_TRANSLATOR_ORT_DLL", "ORT_LIB_LOCATION"] {
+	for variable in ["CAPTR_ORT_DLL", "ORT_LIB_LOCATION"] {
 		if let Some(path) = std::env::var_os(variable).map(PathBuf::from) {
 			directories.push(path);
 		}

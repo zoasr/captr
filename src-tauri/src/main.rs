@@ -7,5 +7,5 @@ fn main() {
     if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("GDK_BACKEND").is_none() {
         std::env::set_var("GDK_BACKEND", "wayland");
     }
-    screen_translator_lib::run();
+    captr_lib::run();
 }

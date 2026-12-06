@@ -1,4 +1,4 @@
-# Screen Translator — Implementation Plan
+# Captr — Implementation Plan
 
 ## Product goal
 

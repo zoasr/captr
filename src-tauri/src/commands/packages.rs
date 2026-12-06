@@ -3,7 +3,7 @@
 //! Argos packages are never auto-downloaded. `install_translation_package` runs
 //! `python scripts/install_argos_package.py <source> <target>` online, then restarts
 //! translation. `list_translation_packages` queries `listPackages`. Keep
-//! `CARGO_MANIFEST_DIR/../scripts`, `CARGO_MANIFEST_DIR/../workers`, `SCREEN_TRANSLATOR_PYTHON`.
+//! `CARGO_MANIFEST_DIR/../scripts`, `CARGO_MANIFEST_DIR/../workers`, `CAPTR_PYTHON`.
 
 use crate::types::InstalledPackage;
 use crate::workers::{call_worker, paths, protocol, python_executable, Workers};

@@ -1,7 +1,7 @@
 [project]
 name = "captr-workers"
 version = "0.1.0"
-description = "Offline OCR and translation workers for Screen Translator"
+description = "Offline OCR and translation workers for Captr"
 requires-python = ">=3.10,<3.11"
 dependencies = [
     "albucore==0.0.16",

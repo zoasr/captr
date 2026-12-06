@@ -22,7 +22,7 @@ OCR_LANGS = {
     "hi": "devanagari", "tr": "latin"
 }
 ENGINES = {}
-MEMORY_LIMIT_MB = int(os.environ.get("SCREEN_TRANSLATOR_OCR_MEMORY_MB", "1536"))
+MEMORY_LIMIT_MB = int(os.environ.get("CAPTR_OCR_MEMORY_MB", "1536"))
 
 
 def engine_for(language):

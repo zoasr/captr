@@ -11,7 +11,7 @@ use tauri::Manager;
 /// Run native OCR worker if `--ocr-worker`; else build/run Tauri app.
 ///
 /// `tauri::Builder::default`, `setup`, `invoke_handler`, `tauri::generate_context!()`,
-/// `.expect("error while running Screen Translator")`.
+/// `.expect("error while running Captr")`.
 pub fn run() {
 	// Resolve ONNX Runtime before spawning workers: children inherit the
 	// `ORT_DYLIB_PATH` we set. The worker retries on its own if this fails.
@@ -37,7 +37,7 @@ pub fn run() {
 			commands::settings::save_settings
 		])
 		.run(tauri::generate_context!())
-		.expect("error while running Screen Translator");
+		.expect("error while running Captr");
 }
 
 /// Tauri `setup`.

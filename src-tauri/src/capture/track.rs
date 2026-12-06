@@ -84,13 +84,11 @@ pub fn is_own_window(window: &Window) -> bool {
         return true;
     }
     let title = window.title().unwrap_or_default();
-    if matches!(title.as_str(), "Translation overlay" | "Screen Translator") {
+    if matches!(title.as_str(), "Translation overlay" | "Captr") {
         return true;
     }
     let class = window.app_name().unwrap_or_default().to_lowercase();
-    class.contains("screen translator")
-        || class.contains("screentranslator")
-        || class.contains("captr")
+    class.contains("captr")
 }
 
 /// Find the window whose pixmap best matches the selection. Called once per live session.

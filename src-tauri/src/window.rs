@@ -69,16 +69,16 @@ pub fn restore_input(overlay: &WebviewWindow) {
 	let _ = overlay;
 }
 
-/// Install system tray `Screen Translator`, `Open Screen Translator` + `Quit`.
+/// Install system tray `Captr`, `Open Captr` + `Quit`.
 ///
 /// `show` → `main` show+focus. `quit` → `try_state::<Workers>().shutdown()` + `app.exit(0)`.
 pub fn install_tray(app: &tauri::App) -> tauri::Result<()> {
-	let show = MenuItem::with_id(app, "show", "Open Screen Translator", true, None::<&str>)?;
+	let show = MenuItem::with_id(app, "show", "Open Captr", true, None::<&str>)?;
 	let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
 	let menu = Menu::with_items(app, &[&show, &quit])?;
 
 	let mut builder = TrayIconBuilder::new()
-		.tooltip("Screen Translator")
+		.tooltip("Captr")
 		.menu(&menu)
 		.on_menu_event(|app, event| match event.id().as_ref() {
 			"show" => {

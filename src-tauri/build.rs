@@ -4,7 +4,7 @@ use std::{env, fs, path::PathBuf};
 fn main() {
     tauri_build::build();
 
-    println!("cargo:rerun-if-env-changed=SCREEN_TRANSLATOR_ORT_DLL");
+    println!("cargo:rerun-if-env-changed=CAPTR_ORT_DLL");
     #[cfg(windows)]
     copy_ort_dylibs();
 }
@@ -19,7 +19,7 @@ fn copy_ort_dylibs() {
         return;
     };
     let Some(source) = ort_dylib_dir() else {
-        panic!("ONNX Runtime DLL not found; set SCREEN_TRANSLATOR_ORT_DLL");
+        panic!("ONNX Runtime DLL not found; set CAPTR_ORT_DLL");
     };
     for name in ["onnxruntime.dll", "onnxruntime_providers_shared.dll"] {
         let file = source.join(name);
@@ -35,7 +35,7 @@ fn copy_ort_dylibs() {
 
 #[cfg(windows)]
 fn ort_dylib_dir() -> Option<PathBuf> {
-    if let Some(path) = env::var_os("SCREEN_TRANSLATOR_ORT_DLL") {
+    if let Some(path) = env::var_os("CAPTR_ORT_DLL") {
         let path = PathBuf::from(path);
         return if path.is_dir() { Some(path) } else { None };
     }

@@ -8,7 +8,7 @@
 //!
 //! Native OCR `script == "ocr_worker.rs"` spawns `current_exe --ocr-worker`.
 //! Python scripts spawn `python_executable` + `CARGO_MANIFEST_DIR/../workers/<script>`;
-//! `translation_worker.py` is currently the only Python worker. `SCREEN_TRANSLATOR_PYTHON`
+//! `translation_worker.py` is currently the only Python worker. `CAPTR_PYTHON`
 //! overrides Python. `CARGO_MANIFEST_DIR/../workers` and `CARGO_MANIFEST_DIR/../scripts`
 //! path relationships are preserved.
 

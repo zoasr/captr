@@ -1,12 +1,12 @@
 //! OS keychain access for translation API keys.
 //!
 //! Keys are never written to `settings.json`, logs, or commits. Service is
-//! `com.screentranslator.desktop`; key is `translation-api-key:{provider}`.
+//! `com.captr.desktop`; key is `translation-api-key:{provider}`.
 
 use keyring::Entry;
 
 /// Keychain service name.
-pub const KEYRING_SERVICE: &str = "com.screentranslator.desktop";
+pub const KEYRING_SERVICE: &str = "com.captr.desktop";
 
 /// Open the keychain entry for `provider`.
 ///
