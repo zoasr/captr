@@ -11,8 +11,9 @@ export const DEFAULT_DOCK: Dock = "right";
 export const FULL: Shape = { width: 340, height: 144 };
 export const FULL_OPTIONS: Shape = { width: 340, height: 430 };
 export const PILL: Shape = { width: 300, height: 48 };
-/** Resting dock: a slim rail that runs along the screen edge. */
+/** Resting dock: a short tab parked flush on a screen edge at any monitor size. */
 export const RAIL_THICKNESS = 44;
+export const TAB_LENGTH = 120;
 export const RAIL_MARGIN = 24;
 export const MOTION_MS = 140;
 export const PEEK_LEAVE_MS = 120;
@@ -32,14 +33,15 @@ export function shapeFor(
   if (dock !== "none") {
     if (expanded) return collapsed ? PILL : FULL;
     if (peek) return FULL;
-    if (!monitor) return { width: RAIL_THICKNESS, height: RAIL_THICKNESS };
-    const long = Math.round(
-      (dock === "left" || dock === "right" ? monitor.size.height : monitor.size.width) /
-        monitor.scaleFactor,
-    ) - RAIL_MARGIN * 2;
-    return dock === "left" || dock === "right"
-      ? { width: RAIL_THICKNESS, height: long }
-      : { width: long, height: RAIL_THICKNESS };
+    const vertical = dock === "left" || dock === "right";
+    if (!monitor) return vertical ? { width: 40, height: TAB_LENGTH } : { width: TAB_LENGTH, height: 40 };
+    const scale = monitor.scaleFactor || 1;
+    const long = (vertical ? monitor.size.height : monitor.size.width) / scale;
+    const short = (vertical ? monitor.size.width : monitor.size.height) / scale;
+    // Fixed-feel tab at desktop sizes, shrinking to fit small/short edges.
+    const length = Math.max(40, Math.min(TAB_LENGTH, Math.round(long) - RAIL_MARGIN * 2));
+    const thickness = Math.max(32, Math.min(RAIL_THICKNESS, Math.round(short * 0.045)));
+    return vertical ? { width: thickness, height: length } : { width: length, height: thickness };
   }
   return collapsed ? PILL : FULL;
 }
@@ -55,11 +57,16 @@ export function dockPosition(
   const { x, y } = monitor.position;
   const centerX = x + Math.round((monitor.size.width - width) / 2);
   const centerY = y + Math.round((monitor.size.height - height) / 2);
-  if (dock === "left") return { x, y: centerY };
-  if (dock === "right") return { x: x + monitor.size.width - width, y: centerY };
-  if (dock === "top") return { x: centerX, y };
-  if (dock === "bottom") return { x: centerX, y: y + monitor.size.height - height };
-  return { x: centerX, y: centerY };
+  // Flush to the docked edge, always fully inside the monitor at any size.
+  const clampX = (value: number) =>
+    Math.min(Math.max(value, x), Math.max(x, x + monitor.size.width - width));
+  const clampY = (value: number) =>
+    Math.min(Math.max(value, y), Math.max(y, y + monitor.size.height - height));
+  if (dock === "left") return { x: clampX(x), y: clampY(centerY) };
+  if (dock === "right") return { x: clampX(x + monitor.size.width - width), y: clampY(centerY) };
+  if (dock === "top") return { x: clampX(centerX), y: clampY(y) };
+  if (dock === "bottom") return { x: clampX(centerX), y: clampY(y + monitor.size.height - height) };
+  return { x: clampX(centerX), y: clampY(centerY) };
 }
 
 export const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -69,15 +76,51 @@ export function touchedEdge(
   size: { width: number; height: number },
   monitor: Geometry,
 ): Dock {
-  const threshold = EDGE_SNAP * monitor.scaleFactor;
-  const gaps: Record<Exclude<Dock, "none">, number> = {
-    left: Math.max(0, pos.x - monitor.position.x),
-    right: Math.max(0, monitor.position.x + monitor.size.width - (pos.x + size.width)),
-    top: Math.max(0, pos.y - monitor.position.y),
-    bottom: Math.max(0, monitor.position.y + monitor.size.height - (pos.y + size.height)),
-  };
-  const sides = (Object.keys(gaps) as Exclude<Dock, "none">[])
-    .filter((side) => gaps[side] <= threshold)
+  return nearEdges(pos, size, monitor)[0] ?? "none";
+}
+
+function edgesWithin(
+  gaps: Record<Exclude<Dock, "none">, number>,
+  limit: number,
+): Exclude<Dock, "none">[] {
+  return (Object.keys(gaps) as Exclude<Dock, "none">[])
+    .filter((side) => gaps[side] <= limit)
     .sort((a, b) => gaps[a] - gaps[b]);
-  return sides[0] ?? "none";
+}
+
+/** Edges within `threshold` logical px of the window, nearest first. Two
+    entries means a corner. Overshoot past an edge counts as touching it. */
+export function nearEdges(
+  pos: { x: number; y: number },
+  size: { width: number; height: number },
+  monitor: Geometry,
+  threshold: number = EDGE_SNAP,
+): Exclude<Dock, "none">[] {
+  return edgesWithin(
+    {
+      left: Math.max(0, pos.x - monitor.position.x),
+      right: Math.max(0, monitor.position.x + monitor.size.width - (pos.x + size.width)),
+      top: Math.max(0, pos.y - monitor.position.y),
+      bottom: Math.max(0, monitor.position.y + monitor.size.height - (pos.y + size.height)),
+    },
+    threshold * monitor.scaleFactor,
+  );
+}
+
+/** Edges within `threshold` logical px of a physical point (the cursor while
+    dragging). Two entries means a corner. */
+export function pointNearEdges(
+  point: { x: number; y: number },
+  monitor: Geometry,
+  threshold: number = EDGE_SNAP,
+): Exclude<Dock, "none">[] {
+  return edgesWithin(
+    {
+      left: Math.max(0, point.x - monitor.position.x),
+      right: Math.max(0, monitor.position.x + monitor.size.width - point.x),
+      top: Math.max(0, point.y - monitor.position.y),
+      bottom: Math.max(0, monitor.position.y + monitor.size.height - point.y),
+    },
+    threshold * monitor.scaleFactor,
+  );
 }

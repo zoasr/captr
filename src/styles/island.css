@@ -116,6 +116,68 @@
   background: var(--panel-accent);
 }
 
+/* Fullscreen dock-landing glow in the dockhint window: a neon tab outline
+   flush on the edge the panel will snap to. Accent comes from data-status. */
+.dock-hint-glow {
+  position: absolute;
+  border: 1.5px solid color-mix(in oklch, var(--panel-accent) 80%, transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in oklch, var(--panel-accent) 18%, transparent),
+    color-mix(in oklch, var(--panel-accent) 6%, transparent)
+  );
+  animation:
+    dock-hint-in 200ms ease-out both,
+    dock-hint-breathe 2.4s ease-in-out 200ms infinite alternate;
+}
+.dock-hint-right {
+  border-radius: 12px 0 0 12px;
+}
+.dock-hint-left {
+  border-radius: 0 12px 12px 0;
+}
+.dock-hint-top {
+  border-radius: 0 0 12px 12px;
+}
+.dock-hint-bottom {
+  border-radius: 12px 12px 0 0;
+}
+@keyframes dock-hint-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes dock-hint-breathe {
+  from {
+    box-shadow:
+      0 0 14px 1px color-mix(in oklch, var(--panel-accent) 35%, transparent),
+      inset 0 0 14px color-mix(in oklch, var(--panel-accent) 28%, transparent);
+  }
+  to {
+    box-shadow:
+      0 0 26px 3px color-mix(in oklch, var(--panel-accent) 55%, transparent),
+      inset 0 0 22px color-mix(in oklch, var(--panel-accent) 42%, transparent);
+  }
+}
+
+/* Mid-drag dock preview bars grow toward the edge being approached. */
+.dock-preview-bar {
+  animation: dock-preview-in 180ms ease-out both;
+}
+@keyframes dock-preview-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .segment-indicator {
   border-radius: 8px;
   background: color-mix(in oklch, var(--panel-accent) 20%, transparent);
@@ -165,7 +227,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .island-shimmer::after {
+  .island-shimmer::after,
+  .dock-preview-bar,
+  .dock-hint-glow {
     animation: none !important;
   }
   .island-surface,

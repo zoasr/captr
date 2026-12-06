@@ -28,6 +28,23 @@
         "resizable": true
       },
       {
+        "label": "dockhint",
+        "url": "/?window=dockhint",
+        "title": "Dock hint",
+        "width": 100,
+        "height": 100,
+        "x": 0,
+        "y": 0,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "focusable": false,
+        "resizable": false
+      },
+      {
         "label": "main",
         "title": "Captr",
         "width": 340,

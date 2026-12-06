@@ -35,6 +35,7 @@ export function Toolbar() {
   const {
     collapsed,
     dock,
+    dockPreview,
     peekOpen,
     optionsOpen,
     expanded,
@@ -210,6 +211,22 @@ export function Toolbar() {
     }
   }
 
+  // Mid-drag dock indication: bars on the approached edge(s) + release label.
+  const dockPreviewLabel = dockPreview.length
+    ? `Release to dock ${[
+        dockPreview.includes("top") ? "top" : dockPreview.includes("bottom") ? "bottom" : "",
+        dockPreview.includes("left") ? "left" : dockPreview.includes("right") ? "right" : "",
+      ]
+        .filter(Boolean)
+        .join("-")}`
+    : "";
+  const dockPreviewBars: Record<string, string> = {
+    right: "inset-y-2 right-0 w-[3px]",
+    left: "inset-y-2 left-0 w-[3px]",
+    top: "inset-x-2 top-0 h-[3px]",
+    bottom: "inset-x-2 bottom-0 h-[3px]",
+  };
+
   // Docked: hovering reveals the full card; the rail is only the resting state.
   const showFull = optionsOpen || expanded || (dock === "none" ? !collapsed : peekOpen);
   const showPill = dock === "none" && collapsed;
@@ -344,6 +361,20 @@ export function Toolbar() {
           />
         )}
       </AnimatePresence>
+
+      {dockPreview.length > 0 && (
+        <div className="pointer-events-none absolute inset-0 z-30" aria-hidden="true">
+          {dockPreview.map((edge) => (
+            <span
+              key={edge}
+              className={`status-tick dock-preview-bar absolute rounded-full shadow-[0_0_14px_var(--panel-accent)] ${dockPreviewBars[edge]}`}
+            />
+          ))}
+          <span className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-white/15 bg-black/80 px-2.5 py-1 text-[10px] font-medium whitespace-nowrap text-white shadow-lg">
+            {dockPreviewLabel}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

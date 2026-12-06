@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { currentMonitor, getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
+import { emitTo } from "@tauri-apps/api/event";
+import {
+  currentMonitor,
+  getCurrentWindow,
+  PhysicalPosition,
+  PhysicalSize,
+  Window,
+} from "@tauri-apps/api/window";
 import {
   DEFAULT_DOCK,
   dockPosition,
   easeOut,
+  EDGE_SNAP,
   MOTION_MS,
+  nearEdges,
   PEEK_LEAVE_MS,
+  pointNearEdges,
   shapeFor,
   touchedEdge,
   type Dock,
@@ -18,6 +28,8 @@ import {
 export function useToolbarPanel(initialDock: Dock = "none") {
   const [collapsed, setCollapsed] = useState(false);
   const [dock, setDock] = useState<Dock>(initialDock);
+  /** Edges the dragged panel is touching right now; empty when not near any. */
+  const [dockPreview, setDockPreview] = useState<Exclude<Dock, "none">[]>([]);
   const [peekOpen, setPeekOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -36,6 +48,16 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   // A native Tauri drag owns the window while the mouse is held. A snap or
   // hover-driven resize in that window cancels the drag, so defer both until up.
   const pointerDownRef = useRef(false);
+  const previewBusyRef = useRef(false);
+  const dockHintWinRef = useRef<Promise<Window | null> | null>(null);
+  // Position poller for held drags: onMoved/pointerup delivery during the
+  // native OS drag loop is unreliable, so poll instead and detect drag-end
+  // by position stability.
+  const dragPollRef = useRef<number | undefined>(undefined);
+  const dragLastKeyRef = useRef("");
+  const dragMovedRef = useRef(false);
+  const dragStableRef = useRef(0);
+  const dragBusyRef = useRef(false);
   const pointerHoldTimerRef = useRef<number | undefined>(undefined);
   const disposedRef = useRef(false);
 
@@ -106,11 +128,50 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     });
   }, []);
 
+  // Live dock indication while dragging: scene stays untouched (resizing
+  // mid-drag cancels it) — only the in-panel preview state updates, using a
+  // wider threshold than the commit snap so feedback lands before contact.
+  const evaluateDockPreview = useCallback(
+    async (clientPoint?: { x: number; y: number }) => {
+      if (previewBusyRef.current || disposedRef.current) return;
+      if (performance.now() < programmaticMoveRef.current) return;
+      previewBusyRef.current = true;
+      try {
+        const win = getCurrentWindow();
+        const [monitor, size, position] = await Promise.all([
+          currentMonitor(),
+          win.outerSize(),
+          win.outerPosition(),
+        ]);
+        if (!monitor) return;
+        const edges = nearEdges(position, size, monitor, EDGE_SNAP * 2);
+        if (clientPoint) {
+          // Cursor screen-snapped: CSS offset within the moving window
+          // converts back to physical screen coordinates.
+          const scale = monitor.scaleFactor || 1;
+          const cursor = {
+            x: position.x + clientPoint.x * scale,
+            y: position.y + clientPoint.y * scale,
+          };
+          for (const edge of pointNearEdges(cursor, monitor, EDGE_SNAP * 2)) {
+            if (!edges.includes(edge)) edges.push(edge);
+          }
+        }
+        setDockPreview((prev) => (prev.join() === edges.join() ? prev : edges));
+      } finally {
+        previewBusyRef.current = false;
+      }
+    },
+    [],
+  );
+
   // Re-read the live position at evaluation time: the debounce may have fired
   // mid-drag and bailed, leaving dock stale after the button comes up.
   const evaluateSnap = useCallback(async () => {
     if (disposedRef.current || pointerDownRef.current) return;
     if (performance.now() < programmaticMoveRef.current) return;
+    setDockPreview([]);
+    stopDragPoll();
     const win = getCurrentWindow();
     const [monitor, size, position] = await Promise.all([
       currentMonitor(),
@@ -130,13 +191,107 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     await applyPanel();
   }, [applyPanel]);
 
+  function stopDragPoll() {
+    if (dragPollRef.current !== undefined) {
+      window.clearInterval(dragPollRef.current);
+      dragPollRef.current = undefined;
+    }
+  }
+
+  async function pollDragPosition() {
+    if (dragBusyRef.current || disposedRef.current) return;
+    if (!pointerDownRef.current) {
+      stopDragPoll();
+      return;
+    }
+    dragBusyRef.current = true;
+    try {
+      const win = getCurrentWindow();
+      const [monitor, size, position] = await Promise.all([
+        currentMonitor(),
+        win.outerSize(),
+        win.outerPosition(),
+      ]);
+      if (!monitor) return;
+      const key = `${position.x},${position.y},${size.width},${size.height}`;
+      if (key !== dragLastKeyRef.current) {
+        dragLastKeyRef.current = key;
+        dragMovedRef.current = true;
+        dragStableRef.current = 0;
+        const edges = nearEdges(position, size, monitor, EDGE_SNAP * 2);
+        setDockPreview((prev) => (prev.join() === edges.join() ? prev : edges));
+      } else if (dragMovedRef.current) {
+        dragStableRef.current += 1;
+        if (dragStableRef.current >= 5) {
+          // ~400ms still: the release was eaten by the native drag loop.
+          stopDragPoll();
+          pointerDownRef.current = false;
+          setDockPreview([]);
+          void evaluateSnap();
+        }
+      }
+    } finally {
+      dragBusyRef.current = false;
+    }
+  }
+
+  function startDragPoll() {
+    if (dragPollRef.current !== undefined) return;
+    dragLastKeyRef.current = "";
+    dragMovedRef.current = false;
+    dragStableRef.current = 0;
+    void pollDragPosition();
+    dragPollRef.current = window.setInterval(() => void pollDragPosition(), 80);
+  }
+
+  // Drive the fullscreen dock-hint window: neon tab outline at the flush
+  // landing position for the nearest previewed edge, hidden otherwise.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      dockHintWinRef.current ??= Window.getByLabel("dockhint").catch(() => null);
+      const hintWin = await dockHintWinRef.current;
+      if (!hintWin || cancelled) return;
+      if (dockPreview.length === 0) {
+        await hintWin.hide().catch(() => {});
+        return;
+      }
+      const monitor = await currentMonitor().catch(() => null);
+      if (!monitor || cancelled) return;
+      const edge = dockPreview[0];
+      const shape = shapeFor(collapsedRef.current, edge, false, false, false, monitor);
+      const pos = dockPosition(edge, shape, monitor);
+      await Promise.all([
+        hintWin.setSize(new PhysicalSize(monitor.size.width, monitor.size.height)),
+        hintWin.setPosition(new PhysicalPosition(monitor.position.x, monitor.position.y)),
+      ]).catch(() => {});
+      if (cancelled) return;
+      await emitTo("dockhint", "dock-hint", {
+        edge,
+        x: (pos.x - monitor.position.x) / monitor.size.width,
+        y: (pos.y - monitor.position.y) / monitor.size.height,
+        w: (shape.width * monitor.scaleFactor) / monitor.size.width,
+        h: (shape.height * monitor.scaleFactor) / monitor.size.height,
+      }).catch(() => {});
+      if (!cancelled) await hintWin.show().catch(() => {});
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [dockPreview]);
+
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     disposedRef.current = false;
     getCurrentWindow()
       .onMoved(() => {
-        // Dragging the window is not a hover-leave; don't shrink it mid-drag.
         window.clearTimeout(peekTimerRef.current);
+        if (pointerDownRef.current) {
+          // Mid-drag: preview only; the real snap (resize) waits for release.
+          void evaluateDockPreview();
+          return;
+        }
+        // Dragging the window is not a hover-leave; don't shrink it mid-drag.
         window.clearTimeout(snapTimerRef.current);
         snapTimerRef.current = window.setTimeout(() => void evaluateSnap(), 120);
       })
@@ -190,16 +345,24 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     const release = () => {
       window.clearTimeout(pointerHoldTimerRef.current);
       pointerDownRef.current = false;
+      stopDragPoll();
+      setDockPreview([]);
       // A snap deferred past pointerup never re-runs on its own. Check again
       // here so dock can't stay pinned to an edge the window has left.
       window.clearTimeout(snapTimerRef.current);
       snapTimerRef.current = window.setTimeout(() => void evaluateSnap(), 0);
     };
+    const onMove = (event: PointerEvent) => {
+      if (pointerDownRef.current) void evaluateDockPreview({ x: event.clientX, y: event.clientY });
+    };
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", release);
     window.addEventListener("mouseup", release);
     window.addEventListener("blur", release);
+    window.addEventListener("pointermove", onMove);
     return () => {
+      stopDragPoll();
+      window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);
       window.removeEventListener("mouseup", release);
@@ -214,10 +377,12 @@ export function useToolbarPanel(initialDock: Dock = "none") {
 
   function holdPointer() {
     pointerDownRef.current = true;
+    startDragPoll();
     window.clearTimeout(pointerHoldTimerRef.current);
     // If the OS eats the release after a native drag, don't suppress snapping forever.
     pointerHoldTimerRef.current = window.setTimeout(() => {
       pointerDownRef.current = false;
+      setDockPreview([]);
       window.clearTimeout(snapTimerRef.current);
       snapTimerRef.current = window.setTimeout(() => void evaluateSnap(), 0);
     }, 5000);
@@ -324,6 +489,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   return {
     collapsed,
     dock,
+    dockPreview,
     peekOpen,
     optionsOpen,
     expanded,

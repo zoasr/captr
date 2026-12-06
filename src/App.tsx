@@ -1,8 +1,11 @@
+import { DockHint } from "./components/dockhint/DockHint";
 import { Overlay } from "./components/overlay/Overlay";
 import { Toolbar } from "./components/toolbar/Toolbar";
 
-const IS_OVERLAY = new URLSearchParams(window.location.search).get("window") === "overlay";
+const WINDOW_KIND = new URLSearchParams(window.location.search).get("window");
 
 export default function App() {
-  return IS_OVERLAY ? <Overlay /> : <Toolbar />;
+  if (WINDOW_KIND === "overlay") return <Overlay />;
+  if (WINDOW_KIND === "dockhint") return <DockHint />;
+  return <Toolbar />;
 }
