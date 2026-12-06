@@ -24,6 +24,7 @@ export function Toolbar() {
   const [notice, setNotice] = useState("");
   const [liveMode, setLiveMode] = useState(true);
   const [live, setLive] = useState(false);
+  const [hasRegion, setHasRegion] = useState(false);
   const [translationConfig, setTranslationConfig] = useState(DEFAULT_TRANSLATION_CONFIG);
   const [installed, setInstalled] = useState<InstalledPackage[]>([]);
   const [packagesLoaded, setPackagesLoaded] = useState(false);
@@ -121,15 +122,31 @@ export function Toolbar() {
 
   useEffect(() => {
     let unlisteners: (() => void)[] = [];
+    // Resize/Clear only apply to a committed region; live-stopped fires on
+    // one-shot commit (region kept) and on Esc/Clear (region dropped), so
+    // re-read the session instead of guessing from the event alone.
+    const refreshRegion = () =>
+      invoke<OverlaySession | null>("get_session")
+        .then((current) => setHasRegion(Boolean(current?.rect)))
+        .catch(() => {});
     Promise.all([
-      listen("live-started", () => setLive(true)),
-      listen("live-stopped", () => setLive(false)),
+      listen("live-started", () => {
+        setLive(true);
+        void refreshRegion();
+      }),
+      listen("live-stopped", () => {
+        setLive(false);
+        void refreshRegion();
+      }),
       listen<string>("live-error", ({ payload }) => setError(payload)),
     ]).then((fns) => {
       unlisteners = fns;
     });
     invoke<OverlaySession | null>("get_session")
-      .then((current) => setLive(Boolean(current?.live)))
+      .then((current) => {
+        setLive(Boolean(current?.live));
+        setHasRegion(Boolean(current?.rect));
+      })
       .catch(() => {});
     return () => unlisteners.forEach((fn) => fn());
   }, []);
@@ -187,6 +204,7 @@ export function Toolbar() {
     setError("");
     try {
       await invoke("end_overlay", { hide: true });
+      setHasRegion(false);
     } catch (e) {
       setError(String(e));
     }
@@ -217,6 +235,7 @@ export function Toolbar() {
   const primaryDisabled = busy || installBusy || (!ready && !needsLocalInstall);
   const primaryAction = () => void (needsLocalInstall ? installPackage() : selectArea());
   const clearLabel = live ? "Stop live" : "Clear";
+  const regionActive = live || hasRegion;
   const panelStatus = error
     ? "error"
     : installBusy || busy
@@ -237,6 +256,7 @@ export function Toolbar() {
     liveMode,
     onLiveModeChange: setLiveMode,
     live,
+    hasRegion: regionActive,
     needsLocalInstall,
     installBusy,
     captureLabel,

@@ -3,6 +3,7 @@ import {
   ChevronDown,
   Crop,
   Download,
+  Frame,
   GripVertical,
   Maximize2,
   Minimize2,
@@ -37,6 +38,10 @@ export function CollapseIcon() {
 
 export function ExpandIcon() {
   return <Maximize2 className="size-3.5" strokeWidth={2.2} />;
+}
+
+export function ResizeIcon() {
+  return <Frame className="size-3.5" strokeWidth={2.2} />;
 }
 
 export function GearIcon() {

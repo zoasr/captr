@@ -8,9 +8,9 @@ import {
   CollapseIcon,
   CropIcon,
   DownloadIcon,
-  ExpandIcon,
   GearIcon,
   GripIcon,
+  ResizeIcon,
 } from "@/components/ui/Icons";
 import { LanguageSelect } from "@/components/ui/LanguageSelect";
 import { SpringButton } from "@/components/ui/SpringButton";
@@ -24,6 +24,7 @@ type Props = {
   liveMode: boolean;
   onLiveModeChange: (value: boolean) => void;
   live: boolean;
+  hasRegion: boolean;
   optionsOpen: boolean;
   needsLocalInstall: boolean;
   installBusy: boolean;
@@ -45,6 +46,7 @@ export function PrimaryPanel({
   liveMode,
   onLiveModeChange,
   live,
+  hasRegion,
   optionsOpen,
   needsLocalInstall,
   installBusy,
@@ -139,16 +141,18 @@ export function PrimaryPanel({
           <GearIcon />
         </SpringButton>
 
-        <SpringButton
-          variant="icon"
-          size="icon"
-          className="size-8"
-          title="Resize region"
-          aria-label="Resize region"
-          onClick={onResize}
-        >
-          <ExpandIcon />
-        </SpringButton>
+        {hasRegion && (
+          <SpringButton
+            variant="icon"
+            size="icon"
+            className="size-8"
+            title="Resize region"
+            aria-label="Resize region"
+            onClick={onResize}
+          >
+            <ResizeIcon />
+          </SpringButton>
+        )}
 
         <SpringButton
           variant={needsLocalInstall ? "install" : "island"}
@@ -162,16 +166,18 @@ export function PrimaryPanel({
           <span className="truncate">{captureLabel}</span>
         </SpringButton>
 
-        <SpringButton
-          variant="icon"
-          size="icon"
-          className="size-8"
-          title={clearLabel}
-          aria-label={clearLabel}
-          onClick={onClear}
-        >
-          <ClearIcon live={live} />
-        </SpringButton>
+        {hasRegion && (
+          <SpringButton
+            variant="icon"
+            size="icon"
+            className="size-8"
+            title={clearLabel}
+            aria-label={clearLabel}
+            onClick={onClear}
+          >
+            <ClearIcon live={live} />
+          </SpringButton>
+        )}
       </div>
     </div>
   );

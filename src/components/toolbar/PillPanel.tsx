@@ -14,6 +14,7 @@ type Props = {
   liveMode: boolean;
   onLiveModeChange: (value: boolean) => void;
   live: boolean;
+  hasRegion: boolean;
   needsLocalInstall: boolean;
   installBusy: boolean;
   captureLabel: string;
@@ -32,6 +33,7 @@ export function PillPanel({
   liveMode,
   onLiveModeChange,
   live,
+  hasRegion,
   needsLocalInstall,
   installBusy,
   captureLabel,
@@ -99,9 +101,11 @@ export function PillPanel({
       >
         {needsLocalInstall || installBusy ? <DownloadIcon /> : <CropIcon />}
       </SpringButton>
-      <Button variant="ghost" size="icon" className="size-7" title={clearLabel} aria-label={clearLabel} onClick={onClear}>
-        <ClearIcon live={live} />
-      </Button>
+      {hasRegion && (
+        <Button variant="ghost" size="icon" className="size-7" title={clearLabel} aria-label={clearLabel} onClick={onClear}>
+          <ClearIcon live={live} />
+        </Button>
+      )}
       <Button variant="icon" size="icon" className="size-7" title="Expand panel" aria-label="Expand panel" onClick={onExpand}>
         <ExpandIcon />
       </Button>
