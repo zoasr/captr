@@ -21,10 +21,23 @@ import { OverlayToast } from "./OverlayToast";
 import { SelectionStage } from "./SelectionStage";
 import { TranslationRegion } from "./TranslationRegion";
 
+function sameRect(a: Rect, b: Rect) {
+  return (
+    Math.abs(a.x - b.x) <= 1e-6 &&
+    Math.abs(a.y - b.y) <= 1e-6 &&
+    Math.abs(a.width - b.width) <= 1e-6 &&
+    Math.abs(a.height - b.height) <= 1e-6
+  );
+}
+
 export function Overlay() {
   const status = useWorkerStatus();
   const [session, setSession] = useState<OverlaySession | null>(null);
   const [selection, setSelection] = useState<Rect | null>(null);
+  /** Region as seeded/last confirmed; a moved/resized selection stays pending until Confirm. */
+  const [adjustBase, setAdjustBase] = useState<Rect | null>(null);
+  const pendingRect =
+    adjustBase && selection && !sameRect(selection, adjustBase) ? selection : null;
   const [dragStart, setDragStart] = useState<Point | null>(null);
   const [chips, setChips] = useState<Chip[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,16 +67,16 @@ export function Overlay() {
       setLiveActive(false);
       // A committed rect is also seeded on one-shot: reselecting starts from the
       // previous region so it can be resized instead of redrawn from scratch.
-      setSelection(
-        payload.rect
-          ? {
-              x: payload.rect.x / payload.capture.width,
-              y: payload.rect.y / payload.capture.height,
-              width: payload.rect.width / payload.capture.width,
-              height: payload.rect.height / payload.capture.height,
-            }
-          : null,
-      );
+      const seeded = payload.rect
+        ? {
+            x: payload.rect.x / payload.capture.width,
+            y: payload.rect.y / payload.capture.height,
+            width: payload.rect.width / payload.capture.width,
+            height: payload.rect.height / payload.capture.height,
+          }
+        : null;
+      setSelection(seeded);
+      setAdjustBase(seeded);
     }
     let dispose = () => {};
     listen<OverlaySession>("overlay-start", ({ payload }) => apply(payload)).then((fn) => {
@@ -78,11 +91,17 @@ export function Overlay() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (pendingRect) {
+        if (event.key === "Enter") confirmAdjust();
+        else if (event.key === "Escape") cancelAdjust();
+        return;
+      }
       if (event.key === "Escape") void invoke("end_overlay", { hide: true });
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- confirm/cancel read the same closure state listed here
+  }, [pendingRect, selection, adjustBase, session, busy]);
 
   useEffect(() => {
     let unlisteners: (() => void)[] = [];
@@ -122,8 +141,11 @@ export function Overlay() {
 
   function startSelection(event: ReactPointerEvent) {
     if (!session || busy) return;
+    // Inside the committed box, react-rnd owns the gesture (move / handle resize).
+    if ((event.target as HTMLElement).closest(".selection-box")) return;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     const point = pointerPosition(event);
+    setAdjustBase(null);
     setDragStart(point);
     setSelection({ x: point.x, y: point.y, width: 0, height: 0 });
     setError("");
@@ -152,6 +174,17 @@ export function Overlay() {
     setDragStart(null);
     setSelection(rect);
     void (session.live ? beginLive(rect) : beginOneShot(rect));
+  }
+
+  function confirmAdjust() {
+    if (!selection || busy || !session) return;
+    void (session.live ? beginLive(selection) : beginOneShot(selection));
+  }
+
+  function cancelAdjust() {
+    if (!adjustBase) return;
+    setSelection(adjustBase);
+    setError("");
   }
 
   function cropFor(rect: Rect): Rect {
@@ -222,7 +255,11 @@ export function Overlay() {
       ? phase || "Working…"
       : liveActive
         ? `Live${latency !== null ? ` · ${(latency / 1000).toFixed(2)}s` : ""} · toolbar to stop`
-        : "Drag over the text · Esc to cancel");
+        : pendingRect
+          ? "Region adjusted — Confirm to translate · Esc to revert"
+          : selection && !dragStart
+            ? "Drag inside to move · handles to resize · release, then confirm"
+            : "Drag over the text · Esc to cancel");
   const overlayStatus = error
     ? "error"
     : busy
@@ -252,10 +289,19 @@ export function Overlay() {
           stageRef={stageRef}
           imageUrl={imageUrl}
           selection={selection}
+          adjusting={!dragStart}
           onStart={startSelection}
           onMove={moveSelection}
           onEnd={endSelection}
           onCancel={() => setDragStart(null)}
+          onPreview={(rect) => {
+            setSelection(rect);
+            setError("");
+          }}
+          onAdjustEnd={setSelection}
+          showActions={!!pendingRect}
+          onConfirm={confirmAdjust}
+          onCancelAdjust={cancelAdjust}
         />
       )}
 
