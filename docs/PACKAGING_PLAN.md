@@ -236,8 +236,8 @@ Native Rust translation worker (`src-tauri/src/translation_worker/`) replacing t
   0.69 s/5 sentences batched vs ruy 2.38 s (Python warm ~0.4 s). App ct2rs features
   switched to `sentencepiece+dnnl` only (MKL is proprietary — incompatible with
   SignPath Foundation's OSS-only components rule; see `docs/SIGNING.md`).
-  dnnl-only is **not yet spike-verified** (build was interrupted by user request);
-  release script stages `VCOMP140.DLL` (OpenMP runtime) beside the exe.
+  dnnl-only spike-verified after the switch (batch 0.61 s/5, exe 35.7 MB, no
+  SGEMM issue); release script stages `VCOMP140.DLL` (OpenMP runtime) beside the exe.
   oneDNN MIT vendored in `THIRD-PARTY-NOTICES.md`.
 - **Phase 6 (clean-machine simulation, local):** worker passes with a system-only
   PATH (no python/node/cargo/cmake); silent NSIS install → seeded launch →

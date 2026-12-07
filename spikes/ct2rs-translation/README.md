@@ -62,7 +62,14 @@ Build 3m32s (incremental), exe 26.7 MB. Per-sentence 0.18–1.25 s vs ruy-only
 0.20–1.58 s. Batching all 5 sentences in one `translate_batch`: 2.38 s total
 (vs 3.58 s sequential) — Phase 1 worker should batch OCR blocks.
 
-### dnnl + mkl combo — works, ~3.5× ruy batched (ADOPTED for the app)
+### dnnl-only — works, fastest batched, smallest (ADOPTED for the app)
+
+Build 8m53s at jobs=2, exe 35.7 MB, deps incl. `VCOMP140.DLL` (OpenMP).
+Batch all 5: **0.609 s** (dnnl+mkl: 0.687 s; ruy: 2.38 s). No SGEMM failure —
+oneDNN matmul covers int8+float GEMM alone. MKL dropped because it is
+proprietary and SignPath Foundation signing requires OSS-only components.
+
+### dnnl + mkl combo — works, ~3.5× ruy batched (superseded by dnnl-only)
 
 Build 16m50s at `CARGO_BUILD_JOBS=2` on a 7.9 GB machine (oneDNN compiles from
 source; needs `nuget.exe` for the MKL prebuild and several GB of disk in
