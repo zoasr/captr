@@ -13,6 +13,9 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    # secrets.* is not usable directly in step `if:` expressions; bridge via env.
+    env:
+      HAS_PFX: ${{ secrets.WINDOWS_PFX_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -57,7 +60,7 @@ jobs:
       # Optional Authenticode signing: set WINDOWS_PFX_BASE64 + WINDOWS_PFX_PASSWORD
       # repo secrets to import a code-signing cert; unsigned otherwise.
       - name: Import code-signing certificate
-        if: ${{ secrets.WINDOWS_PFX_BASE64 != '' }}
+        if: env.HAS_PFX == 'true'
         shell: pwsh
         env:
           WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
