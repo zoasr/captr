@@ -13,4 +13,7 @@ src-tauri/gen/
 src-tauri/resources/models/
 src-tauri/resources/onnxruntime*.dll
 release-artifacts/
+# Tauri updater signing keys (live in ~/.captr/, set as CI secrets — never commit)
+**/*.key
+**/*.key.pub
 *.log

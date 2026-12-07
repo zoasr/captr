@@ -16,7 +16,10 @@
   cache under %LOCALAPPDATA%\ort.pyke.io (populated by any previous cargo build).
 #>
 param(
-    [switch]$SkipInstall
+    [switch]$SkipInstall,
+    # Authenticode certificate thumbprint (cert must be in the user/machine store).
+    # Omit for unsigned builds (SmartScreen warning until reputation builds).
+    [string]$SigningThumbprint = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -96,8 +99,35 @@ Invoke-Step 'Stage ONNX Runtime DLLs' {
     }
 }
 
+# Optional bundle overrides via a --config file (kept out of tauri.conf.json so
+# unsigned/keyless builds stay the default): updater artifacts when a signing
+# key env is present, Authenticode when a thumbprint is passed.
+$buildConfig = $null
+$override = @{}
+if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+    $override['bundle'] = @{ createUpdaterArtifacts = $true }
+} else {
+    Write-Host 'TAURI_SIGNING_PRIVATE_KEY not set; skipping updater artifacts'
+}
+if ($SigningThumbprint) {
+    if (-not $override.ContainsKey('bundle')) { $override['bundle'] = @{} }
+    $override['bundle']['windows'] = @{
+        certificateThumbprint = $SigningThumbprint
+        digestAlgorithm = 'sha256'
+        timestampUrl = 'http://timestamp.digicert.com'
+    }
+}
+if ($override.Count -gt 0) {
+    $buildConfig = Join-Path $env:TEMP 'captr-build-override.json'
+    $override | ConvertTo-Json -Depth 5 | Set-Content $buildConfig -Encoding utf8
+    Write-Host "build override config: $buildConfig"
+}
+
 # Longer than the step timeouts: tauri build includes the ct2rs C++ compile.
-Invoke-Step 'tauri build (NSIS)' { pnpm tauri build --target x86_64-pc-windows-msvc }
+Invoke-Step 'tauri build (NSIS)' {
+    if ($buildConfig) { pnpm tauri build --target x86_64-pc-windows-msvc --config $buildConfig }
+    else { pnpm tauri build --target x86_64-pc-windows-msvc }
+}
 
 Invoke-Step 'Collect artifacts' {
     $releaseDir = 'src-tauri\target\x86_64-pc-windows-msvc\release'
@@ -105,6 +135,16 @@ Invoke-Step 'Collect artifacts' {
     if (-not $setup) { throw "NSIS installer not found under $releaseDir\bundle\nsis" }
     $setupDest = Join-Path $Artifacts "Captr_${Version}_x64-setup.exe"
     Copy-Item $setup.FullName $setupDest -Force
+
+    # Updater artifacts (only when TAURI_SIGNING_PRIVATE_KEY was set for the build).
+    $latestJson = Join-Path $releaseDir 'bundle\nsis\latest.json'
+    if (Test-Path $latestJson) {
+        Copy-Item $latestJson $Artifacts -Force
+        Get-ChildItem "$releaseDir\bundle\nsis\*.sig" -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item $_.FullName $Artifacts -Force
+        }
+        Write-Host 'copied updater artifacts (latest.json + signatures)'
+    }
 
     # Portable zip: same layout the installer produces (exe + DLLs at root,
     # models/ + licenses/ beside it so exe-relative lookups keep working).
@@ -121,7 +161,11 @@ Invoke-Step 'Collect artifacts' {
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipDest -CompressionLevel Optimal
     Remove-Item $stage -Recurse -Force
 
-    $hashLines = @($setupDest, $zipDest) | ForEach-Object {
+    $hashTargets = @($setupDest, $zipDest)
+    if (Test-Path (Join-Path $Artifacts 'latest.json')) {
+        $hashTargets += (Join-Path $Artifacts 'latest.json')
+    }
+    $hashLines = $hashTargets | ForEach-Object {
         $h = Get-FileHash $_ -Algorithm SHA256
         "$($h.Hash.ToLower())  $(Split-Path $_ -Leaf)"
     }

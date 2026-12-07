@@ -54,9 +54,32 @@ jobs:
           path: src-tauri/resources/models
           key: ocr-models-${{ hashFiles('scripts/fetch_ocr_models.py') }}
 
+      # Optional Authenticode signing: set WINDOWS_PFX_BASE64 + WINDOWS_PFX_PASSWORD
+      # repo secrets to import a code-signing cert; unsigned otherwise.
+      - name: Import code-signing certificate
+        if: ${{ secrets.WINDOWS_PFX_BASE64 != '' }}
+        shell: pwsh
+        env:
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'codesign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_PFX_BASE64))
+          $cert = Import-PfxCertificate -FilePath $pfx -Password (ConvertTo-SecureString $env:WINDOWS_PFX_PASSWORD -AsPlainText -Force) -CertStoreLocation Cert:\CurrentUser\My
+          "SIGNING_THUMBPRINT=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Remove-Item $pfx -Force
+
       - name: Build release artifacts
         shell: pwsh
-        run: ./scripts/build-release.ps1
+        env:
+          # Empty when the secret is unset -> script skips updater artifacts.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if ($env:SIGNING_THUMBPRINT) {
+            ./scripts/build-release.ps1 -SigningThumbprint $env:SIGNING_THUMBPRINT
+          } else {
+            ./scripts/build-release.ps1
+          }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -71,5 +94,7 @@ jobs:
           files: |
             release-artifacts/*.exe
             release-artifacts/*.zip
+            release-artifacts/*.sig
+            release-artifacts/latest.json
             release-artifacts/SHA256SUMS.txt
           generate_release_notes: true

@@ -28,6 +28,7 @@ pub fn run() {
 		return;
 	}
 	tauri::Builder::default()
+		.plugin(tauri_plugin_updater::Builder::new().build())
 		// Global capture shortcut: the toolbar owns the actual capture flow
 		// (languages/config live in its React state), so the handler only
 		// forwards the press as an event.
@@ -120,6 +121,38 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 	}
 	window::install_tray(app)?;
 	window::hide_on_close(app);
+	// Silent update check (release builds only): download + install + restart
+	// when a newer signed release exists. Failures (offline, no release yet)
+	// are logged and otherwise ignored.
+	#[cfg(not(debug_assertions))]
+	{
+		use tauri_plugin_updater::UpdaterExt;
+		let updater_handle = app.handle().clone();
+		tauri::async_runtime::spawn(async move {
+			let updater = match updater_handle.updater() {
+				Ok(updater) => updater,
+				Err(e) => {
+					eprintln!("[captr] updater unavailable: {e}");
+					return;
+				}
+			};
+			match updater.check().await {
+				Ok(Some(update)) => {
+					eprintln!("[captr] update {} available, installing", update.version);
+					if let Err(e) = update
+						.download_and_install(|_, _| {}, || eprintln!("[captr] update downloaded"))
+						.await
+					{
+						eprintln!("[captr] update install failed: {e}");
+						return;
+					}
+					updater_handle.restart();
+				}
+				Ok(None) => {}
+				Err(e) => eprintln!("[captr] update check failed: {e}"),
+			}
+		});
+	}
 	// Defensive: on Linux GTK may not have applied the creation-time hint yet.
 	if let Some(window) = app.get_webview_window("main") {
 		window::reassert_always_on_top(&window);
