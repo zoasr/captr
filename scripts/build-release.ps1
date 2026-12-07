@@ -193,12 +193,15 @@ Invoke-Step 'Collect artifacts' {
     }
     # Tauri emits the .sig but (2.12.x) no latest.json for NSIS builds; generate
     # it in the standard updater format when a signature exists. The download
-    # URL assumes the tag-release asset name Captr_<version>_x64-setup.exe.
+    # URL assumes the tag-release asset name Captr_<version>_x64-setup.exe and
+    # uses the actual tag (GITHUB_REF_NAME in CI, e.g. v0.1.0-beta.1) when set.
     $setupSig = $sigs | Where-Object { $_.Name -like '*setup.exe.sig' } | Select-Object -First 1
     if ($setupSig -and -not $latestJson) {
         $slug = 'zoasr/captr'
         $remote = (git remote get-url origin 2>$null)
         if ($remote -match 'github\.com[:/]([^/]+/[^/.]+)') { $slug = $Matches[1] }
+        $tagName = "v$Version"
+        if ($env:GITHUB_REF_NAME -match '^v') { $tagName = $env:GITHUB_REF_NAME }
         $latestObj = [ordered]@{
             version = $Version
             notes = ''
@@ -206,7 +209,7 @@ Invoke-Step 'Collect artifacts' {
             platforms = [ordered]@{
                 'windows-x86_64' = [ordered]@{
                     signature = (Get-Content $setupSig.FullName -Raw).Trim()
-                    url = "https://github.com/$slug/releases/download/v$Version/Captr_${Version}_x64-setup.exe"
+                    url = "https://github.com/$slug/releases/download/$tagName/Captr_${Version}_x64-setup.exe"
                 }
             }
         }

@@ -254,3 +254,8 @@ Native Rust translation worker (`src-tauri/src/translation_worker/`) replacing t
   dnnl+mkl backends): cold-cache ORT download fallback, model fetch, NSIS build,
   artifact upload all pass (~30 min cold). Bugs found by real runs and fixed:
   secrets-in-`if`, cold ort cache, updater-artifact collect path.
+- **Beta policy (2026-12-07):** releases are prereleases until declared stable —
+  tags containing `-` (e.g. `v0.1.0-beta.1`) publish as GitHub prereleases named
+  `Captr <tag>`; a plain stable tag (e.g. `v0.2.0`) publishes normally and becomes
+  the updater endpoint's "latest". While only prereleases exist the updater
+  endpoint does not resolve (updater dormant) — expected during beta.
