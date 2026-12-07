@@ -229,3 +229,28 @@ Native Rust translation worker (`src-tauri/src/translation_worker/`) replacing t
   cache from bundle resources; silent NSIS install → seeded launch → silent uninstall
   leaves user data (settings/cache) intact. CI itself is untested until the first tag push.
 - Signing + updater remain Phase 7. Clean-VM matrix is Phase 6.
+
+## Phase 6/7 result (2026-12-07)
+
+- **dnnl+mkl adopted** (Phase 1 tuning item, spike-verified): batched translation
+  0.69 s/5 sentences vs ruy 2.38 s (Python warm ~0.4 s). App ct2rs features are now
+  `sentencepiece+dnnl+mkl`; release script stages `VCOMP140.DLL` (OpenMP runtime,
+  new dep) beside the exe and auto-fetches `nuget.exe` when missing (MKL prebuild).
+  oneDNN MIT vendored; Intel MKL terms noted in `THIRD-PARTY-NOTICES.md`.
+- **Phase 6 (clean-machine simulation, local):** worker passes with a system-only
+  PATH (no python/node/cargo/cmake); silent NSIS install → seeded launch →
+  same-version reinstall preserves `settings.json` + downloaded Argos packs →
+  silent uninstall removes the install dir but keeps user data. A true clean-VM /
+  offline-install test remains open (`downloadBootstrapper` kept: WebView2 is
+  preinstalled on virtually all supported Windows; embed adds ~180 MB).
+- **Phase 7 (signing + updater):** updater plugin wired (silent check/install/restart
+  on startup, release builds), minisign keypair generated (private key outside the
+  repo + GitHub secret `TAURI_SIGNING_PRIVATE_KEY`; pubkey in `tauri.conf.json`,
+  endpoint = GitHub Releases `latest.json`). `createUpdaterArtifacts` is enabled by
+  `build-release.ps1` only when the key env is present. Authenticode plumbing ready
+  (`-SigningThumbprint` + CI import from `WINDOWS_PFX_*` secrets) but no certificate
+  exists yet — builds are unsigned until one is supplied.
+- **CI:** workflow verified end-to-end on `windows-latest` (2026-12-07): cold-cache
+  ORT download fallback, model fetch, NSIS build, artifact upload all pass
+  (29m42s). Two workflow bugs were found and fixed by real runs (secrets-in-`if`,
+  cold ort cache).
