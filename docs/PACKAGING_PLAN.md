@@ -1,4 +1,4 @@
-# Captr — Packaging Plan (Phase: pre-release)
+# Captr: Packaging Plan (Phase: pre-release)
 
 Status: planning. No packaging code written yet. Decisions locked 2026-12-07.
 
@@ -13,10 +13,10 @@ Status: planning. No packaging code written yet. Decisions locked 2026-12-07.
 
 ## Why packaging doesn't work today
 
-1. `src-tauri/src/workers/paths.rs` resolves workers via `CARGO_MANIFEST_DIR/../workers|scripts` — a source checkout. `python.rs` falls back to repo `.venv`. Neither exists on a user machine.
+1. `src-tauri/src/workers/paths.rs` resolves workers via `CARGO_MANIFEST_DIR/../workers|scripts`: a source checkout. `python.rs` falls back to repo `.venv`. Neither exists on a user machine.
 2. `tauri.conf.json` `bundle` has no `resources`/`externalBin`; `pnpm tauri build` today produces an exe that cannot spawn its translation worker.
 3. `build.rs::copy_ort_dylibs` copies `onnxruntime.dll` only next to the *dev* exe, not into the bundle. `ocr/ort.rs` already searches exe-dir first, so a bundled DLL next to `captr.exe` just works.
-4. OCR models (`%LOCALAPPDATA%\captr\ocr-models`, ~31 MB v6-small + on-demand script packs) download silently from HuggingFace on first OCR — contradicts the offline story and breaks offline first-run.
+4. OCR models (`%LOCALAPPDATA%\captr\ocr-models`, ~31 MB v6-small + on-demand script packs) download silently from HuggingFace on first OCR: contradicts the offline story and breaks offline first-run.
 5. Dev `.venv` is 1.26 GB; production needs none of PaddleOCR/PaddlePaddle/Torch (native OCR landed). Argos runtime deps are only `argostranslate + ctranslate2 + sentencepiece`.
 
 ## Target bundle layout (Windows, after Rust port)
@@ -33,7 +33,7 @@ Captr/                                  (install dir, per-user NSIS)
       ppocrv5_{arabic,cyrillic,devanagari,korean}/{rec.onnx,inference.yml,dict.txt}
     licenses/                           THIRD-PARTY notices (see below)
 
-%LOCALAPPDATA%\com.captr.desktop\        (Tauri app_data_dir — user data)
+%LOCALAPPDATA%\com.captr.desktop\        (Tauri app_data_dir: user data)
   settings.json                         (already app_config_dir; unchanged)
   ocr-models/                           seeded copies (fallback: download if missing)
   argos/packages/<src>_<tgt>/           extracted .argosmodel dirs, user-downloaded
@@ -44,16 +44,16 @@ If the Phase 0 spike falls back to PyInstaller, the only layout change is one ex
 item: `captr-translation\` (onedir freeze) in resources, spawned instead of `--translation-worker`.
 Everything else below is engine-agnostic.
 
-## Phase 0 — Rust translation spike (timebox: 3 days, gate before any packaging work)
+## Phase 0: Rust translation spike (timebox: 3 days, gate before any packaging work)
 
 Question: can Rust replace `translation_worker.py`'s *local* provider acceptably?
 
-**Candidate A (preferred): `ct2rs` ≥0.11** — Rust bindings for CTranslate2.
+**Candidate A (preferred): `ct2rs` ≥0.11**: Rust bindings for CTranslate2.
 - Keeps `.argosmodel` format: `Translator::with_tokenizer(model_dir, SentencePieceTokenizer::from_file(src.spm, tgt.spm), Config)`, `translate_batch(&sources, …)`.
 - Argos zip layout (verify in spike): `model/` (CT2 `model.bin`+`config.json`), SentencePiece `.model` files, `metadata.json`.
 - Risks: `ct2rs-sys` builds CTranslate2 via CMake; Windows needs MKL/oneDNN prebuild downloads + possibly `RUSTFLAGS=-C target-feature=+crt-static`; check which runtime DLLs (if any) must ship beside the exe; binary-size and build-time cost on CI.
 
-**Candidate B: `candle-transformers` Marian** — pure Rust, Helsinki OPUS-MT safetensors from HF.
+**Candidate B: `candle-transformers` Marian**: pure Rust, Helsinki OPUS-MT safetensors from HF.
 - No Argos compatibility: catalog becomes per-pair HF repos, fp32 weights ~300 MB/pair download (worse than Argos ~100 MB). Generic `config.json` parsing required (candle helpers hardcode a few pairs).
 - Only pursue if A fails but B demonstrably builds/runs where A doesn't.
 
@@ -70,14 +70,14 @@ succeeds on a clean Windows machine/CI runner, shipped runtime DLLs enumerated.
 Fail → PyInstaller fallback (freeze `translation_worker.py` onedir, `--exclude-module torch,stanza`,
 merge `install_argos_package.py` as a `--install-package` subcommand of the same exe).
 
-## Phase 1 — Rust translation worker (productionizes the spike winner)
+## Phase 1: Rust translation worker (productionizes the spike winner)
 
 Keep the NDJSON worker protocol and the subprocess boundary exactly as-is
 (`src-tauri/src/workers/protocol.rs`, pool restart-on-pair-change semantics):
 
 - `captr.exe --translation-worker` re-exec, mirroring `--ocr-worker` (`app.rs`, `workers/process.rs`).
   Replaces the `translation_worker.py` sentinel in `workers/paths.rs`.
-- Local provider: port `translator_for`/`translate_local` logic —
+- Local provider: port `translator_for`/`translate_local` logic : 
   punctuation sentence-split (today's stanza stub), 4000-char chunking, one-pair-at-a-time
   resident model (second pair → exit, host restarts; existing Rust pool already handles this),
   pivot via `en` when no direct pair is installed.
@@ -87,11 +87,11 @@ Keep the NDJSON worker protocol and the subprocess boundary exactly as-is
   `listPackages` becomes a directory scan. No Python, no shelling out.
 - **Cloud providers must also port** (currently Python urllib in `cloud_translate`:
   OpenAI, LibreTranslate, MyMemory, Google gtx/Cloud, DeepL, Lingva) to ureq in Rust,
-  or be dropped from v1 — decide at spike gate. This is the hidden scope in "port the worker".
+  or be dropped from v1: decide at spike gate. This is the hidden scope in "port the worker".
 - Degraded startup: `app.rs::setup` currently `?`-fails the whole app if the translation
   worker won't spawn. Packaged first-run must degrade to OCR+cloud instead of dying.
 
-## Phase 2 — Path refactor (kill CARGO_MANIFEST_DIR)
+## Phase 2: Path refactor (kill CARGO_MANIFEST_DIR)
 
 - `workers/paths.rs`/`python.rs` deleted or reduced to dev fallback.
 - Resolve at `setup()` via Tauri APIs and store in state: `resource_dir()` (bundled models),
@@ -99,25 +99,25 @@ Keep the NDJSON worker protocol and the subprocess boundary exactly as-is
 - `#[cfg(debug_assertions)]` keeps today's repo-relative resolution so `pnpm tauri dev` is unchanged.
 - `CAPTR_MODEL_DIR`/`ORT_DYLIB_PATH` env overrides stay (highest priority, useful for support).
 
-## Phase 3 — Bundle OCR models + ONNX Runtime
+## Phase 3: Bundle OCR models + ONNX Runtime
 
 - `scripts/fetch_ocr_models.py`: downloads pinned files (v6-small + 4 script packs) with
   SHA-256 manifest into `src-tauri/resources/models/ocr/` (gitignored; fetched by CI/release script, not committed).
 - First run: copy resources → `app_data_dir/ocr-models/` if missing (seed), then existing
   `download_if_missing` path remains only as a repair fallback. Offline first-run then works.
 - `tauri.conf.json`: `bundle.resources: ["resources/models/**", "resources/licenses/**"]`,
-  copy `onnxruntime*.dll` beside the exe at build time (extend `build.rs` or the release script —
+  copy `onnxruntime*.dll` beside the exe at build time (extend `build.rs` or the release script : 
   build.rs copies `target/` dirs today; release script copies into the bundle staging dir).
 - Size budget: OCR models ≈70 MB + ORT ≈15 MB + app ≈10–30 MB → installer ≈100–150 MB compressed. Acceptable.
 
-## Phase 4 — Bundle config
+## Phase 4: Bundle config
 
 - `bundle.targets: ["nsis"]` for v1 (portable zip produced by release script from `target/release` + resources, not a Tauri target).
 - `bundle.windows.webviewInstallMode`: `downloadBootstrapper` (small installer; needs internet at install) vs `embedBootstrapper` (+~180 MB, fully offline install). Decide with size budget.
 - `bundle.windows.nsis.installMode: "currentUser"`, `languages: ["English"]` (add more later).
 - Icons already complete (`icon.png` present). Bump `version` per release; it drives installer + updater naming.
 
-## Phase 5 — Build orchestration + CI
+## Phase 5: Build orchestration + CI
 
 - `scripts/build-release.ps1` (and `.sh` stub later): `pnpm install --frozen-lockfile` →
   `pnpm build` → fetch OCR models → `pnpm tauri build --target x86_64-pc-windows-msvc` →
@@ -129,7 +129,7 @@ Keep the NDJSON worker protocol and the subprocess boundary exactly as-is
 - CI must build from a clean image: CMake, MSVC, WebView2 (preinstalled on runners), network for
   MKL/model fetches on first build.
 
-## Phase 6 — Clean-machine verification (the real exit gate, cf. IMPLEMENTATION_PLAN M8)
+## Phase 6: Clean-machine verification (the real exit gate, cf. IMPLEMENTATION_PLAN M8)
 
 Matrix on a fresh Windows VM (no Python/Node/Rust):
 1. Offline install (if embedBootstrapper) or install with network; launch.
@@ -140,7 +140,7 @@ Matrix on a fresh Windows VM (no Python/Node/Rust):
 6. Uninstall → app dir gone; settings/models under app-data remain (documented; offer manual cleanup).
 7. Upgrade install over existing install → settings + downloaded packs survive.
 
-## Phase 7 — Deferred (explicitly not v1)
+## Phase 7: Deferred (explicitly not v1)
 
 - Code signing (SmartScreen warnings until reputation/certificate; Azure Trusted Signing or SignPath for OSS).
 - Auto-update (`tauri-plugin-updater` + signed `latest.json` on GitHub Releases).
@@ -162,7 +162,7 @@ Matrix on a fresh Windows VM (no Python/Node/Rust):
 
 Approve Phase 0 spike → branch `spike/rust-translation` → gate review → Phase 1.
 
-## Phase 0 result (2026-12-07, branch `spike/rust-translation`) — PASS
+## Phase 0 result (2026-12-07, branch `spike/rust-translation`): PASS
 
 Spike crate: `spikes/ct2rs-translation/` (en→es `.argosmodel`, 5 fixtures vs Python baseline).
 
@@ -180,7 +180,7 @@ no NuGet prereq); batch OCR blocks per request; try `dnnl` feature + thread conf
 speed-tuning task before accepting ruy's gap. PyInstaller fallback not needed. Build prereq:
 CMake on PATH (VS 2026 Build Tools bundle it on `D:` here; `windows-latest` CI has it).
 
-## Phase 1 result (2026-12-07) — DONE
+## Phase 1 result (2026-12-07): DONE
 
 Native Rust translation worker (`src-tauri/src/translation_worker/`) replacing the Python worker:
 
@@ -202,7 +202,7 @@ Native Rust translation worker (`src-tauri/src/translation_worker/`) replacing t
 - Known gap: `app::setup` still fails hard if a worker spawn fails (degrade-to-OCR
   startup is Phase 6 polish); speed tuning (`dnnl`) still open.
 
-## Phases 3–5 result (2026-12-07) — DONE
+## Phases 3–5 result (2026-12-07): DONE
 
 - **Phase 3 (OCR models):** `scripts/fetch_ocr_models.py` (stdlib-only) downloads pinned
   (SHA-256) v6-small + 4 script packs (65.6 MB) into `src-tauri/resources/models/ocr/`
@@ -234,7 +234,7 @@ Native Rust translation worker (`src-tauri/src/translation_worker/`) replacing t
 
 - **dnnl adopted, MKL dropped** (Phase 1 tuning item): dnnl+mkl spike-verified at
   0.69 s/5 sentences batched vs ruy 2.38 s (Python warm ~0.4 s). App ct2rs features
-  switched to `sentencepiece+dnnl` only (MKL is proprietary — incompatible with
+  switched to `sentencepiece+dnnl` only (MKL is proprietary: incompatible with
   SignPath Foundation's OSS-only components rule; see `docs/SIGNING.md`).
   dnnl-only spike-verified after the switch (batch 0.61 s/5, exe 35.7 MB, no
   SGEMM issue); release script stages `VCOMP140.DLL` (OpenMP runtime) beside the exe.
@@ -251,13 +251,13 @@ Native Rust translation worker (`src-tauri/src/translation_worker/`) replacing t
   endpoint = GitHub Releases `latest.json`). `createUpdaterArtifacts` is enabled by
   `build-release.ps1` only when the key env is present. Authenticode plumbing ready
   (`-SigningThumbprint` + CI import from `WINDOWS_PFX_*` secrets) but no certificate
-  exists yet — builds are unsigned until one is supplied.
+  exists yet: builds are unsigned until one is supplied.
 - **CI:** workflow verified end-to-end on `windows-latest` (2026-12-07, ruy and
   dnnl+mkl backends): cold-cache ORT download fallback, model fetch, NSIS build,
   artifact upload all pass (~30 min cold). Bugs found by real runs and fixed:
   secrets-in-`if`, cold ort cache, updater-artifact collect path.
-- **Beta policy (2026-12-07):** releases are prereleases until declared stable —
+- **Beta policy (2026-12-07):** releases are prereleases until declared stable : 
   tags containing `-` (e.g. `v0.1.0-beta.1`) publish as GitHub prereleases named
   `Captr <tag>`; a plain stable tag (e.g. `v0.2.0`) publishes normally and becomes
   the updater endpoint's "latest". While only prereleases exist the updater
-  endpoint does not resolve (updater dormant) — expected during beta.
+  endpoint does not resolve (updater dormant): expected during beta.

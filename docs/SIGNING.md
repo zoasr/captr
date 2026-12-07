@@ -35,7 +35,7 @@ Tagged releases (`v*`) run `release.yml`:
 
 1. `build-release.ps1` builds unsigned artifacts (+ updater `.sig`/`latest.json`).
 2. `signpath/github-action-submit-signing-request` submits the artifact;
-   the workflow waits (up to 30 min) — **approve the signing request in the
+   the workflow waits (up to 30 min): **approve the signing request in the
    SignPath portal** when prompted.
 3. Signed artifacts replace the unsigned ones; the workflow re-signs the
    setup EXE with the Tauri updater key (SignPath changes the bytes, so the
@@ -43,7 +43,7 @@ Tagged releases (`v*`) run `release.yml`:
 4. The GitHub release publishes the signed artifacts.
 
 Until the SignPath secrets/variables exist, the workflow builds and publishes
-**unsigned** (steps are skipped via the `HAS_SIGNPATH` env bridge) — same
+**unsigned** (steps are skipped via the `HAS_SIGNPATH` env bridge): same
 behavior as before, no action needed.
 
 ## Alternatives not taken

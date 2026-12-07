@@ -79,7 +79,7 @@
     "createUpdaterArtifacts": false,
     "targets": ["nsis"],
     "category": "Utility",
-    "shortDescription": "Offline in-place desktop translation",
+    "shortDescription": "In-place desktop translation (offline by default)",
     "resources": {
       "resources/models/": "models/",
       "resources/licenses/": "licenses/",

@@ -4,7 +4,7 @@
 
 # Captr
 
-**Drag over any text. Get the translation — right where it was.**
+**Drag over any text. Get the translation, right where it was.**
 
 Windows-first, offline-first screen translator: a floating toolbar captures a
 region of your primary monitor, OCR reads it natively, and translations render
@@ -26,18 +26,18 @@ in place on a transparent, click-through overlay.
 
 ## Features
 
-- **Region capture** — drag over any area of the primary monitor
-- **Live or One-shot** — live mode refreshes translations in place; one-shot translates once over a frozen region
-- **Offline by default** — native OCR (ppocr-rs / ONNX) + local Argos translation via CTranslate2; no network needed
-- **Optional cloud providers** — OpenAI-compatible, LibreTranslate, MyMemory, Google, DeepL, Lingva
-- **Keys stay private** — API keys live in the OS keychain, never in the settings file
-- **Global shortcut** — `Ctrl+Shift+T` by default, rebindable in options
-- **Tray resident** — close hides to tray; quit from the tray
+- **Region capture**: drag over any area of the primary monitor
+- **Live or One-shot**: live mode refreshes translations in place; one-shot translates once over a frozen region
+- **Offline by default**: native OCR (ppocr-rs / ONNX) + local Argos translation via CTranslate2; no network needed
+- **Optional cloud providers**: OpenAI-compatible, LibreTranslate, MyMemory, Google, DeepL, Lingva
+- **Keys stay private**: API keys live in the OS keychain, never in the settings file
+- **Global shortcut**: `Ctrl+Shift+T` by default, rebindable in options
+- **Tray resident**: close hides to tray; quit from the tray
 
 ## Install
 
 Grab the latest Windows installer from
-[Releases](https://github.com/zoasr/captr/releases) — or build from source below.
+[Releases](https://github.com/zoasr/captr/releases): or build from source below.
 
 > WebView2 is required on Windows; the installer bundles its bootstrapper.
 
@@ -47,13 +47,13 @@ Grab the latest Windows installer from
 | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | [Node.js 20+](https://nodejs.org/) + pnpm                                                                                             | Frontend + Tauri CLI                                                                                                   |
 | [Rust 1.85+](https://rustup.rs/)                                                                                                      | XCap 0.9 uses the 2024 edition                                                                                         |
-| [MSVC Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022) (_Desktop development with C++_) | Native compilation — see the [rustup Windows guide](https://rust-lang.github.io/rustup/installation/windows-msvc.html) |
+| [MSVC Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022) (_Desktop development with C++_) | Native compilation: see the [rustup Windows guide](https://rust-lang.github.io/rustup/installation/windows-msvc.html) |
 | `cmake` on PATH                                                                                                                       | ct2rs-sys builds CTranslate2 at compile time                                                                           |
 | [uv](https://docs.astral.sh/uv/getting-started/installation/)                                                                         | Provisions Python 3.10 (Argos install script / reference workers)                                                      |
 | [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)                                                                      | WebView2 & platform deps                                                                                               |
 
 First build needs internet (Rust crates, ONNX Runtime binaries); OCR model
-weights download on first run unless already cached — pre-cache them before
+weights download on first run unless already cached: pre-cache them before
 going offline.
 
 ## Development
@@ -72,9 +72,9 @@ uv sync --frozen
 pnpm tauri dev
 ```
 
-- `pnpm dev` — Vite-only frontend (Tauri commands will fail; use `pnpm tauri dev` for the real app)
-- `pnpm build` — type-check + production frontend build
-- `pnpm tauri build` — NSIS installer
+- `pnpm dev`: Vite-only frontend (Tauri commands will fail; use `pnpm tauri dev` for the real app)
+- `pnpm build`: type-check + production frontend build
+- `pnpm tauri build`: NSIS installer
 
 The app itself is native Rust end-to-end: OCR and translation workers re-exec
 the same binary (`--ocr-worker`, `--translation-worker`) over JSON on
@@ -106,26 +106,29 @@ keys go to the Windows Credential Manager per provider.
 
 ## Limitations
 
-- Primary monitor only — no multi-monitor picker yet
+- Primary monitor only: no multi-monitor picker yet
 - OCR source language is chosen manually (several Latin-script languages share one recognition model)
 - Argos pairs must be installed before offline use
 
 ## Docs
 
-- [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) — plan & architecture
-- [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md) — what's done vs. pending
-- [`docs/PACKAGING_PLAN.md`](docs/PACKAGING_PLAN.md) — packaging & signing
+- [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md): plan & architecture
+- [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md): what's done vs. pending
+- [`docs/PACKAGING_PLAN.md`](docs/PACKAGING_PLAN.md): packaging & signing
 
 ## License & privacy
 
 Captr is licensed under the [Apache License 2.0](LICENSE); third-party notices
 are in `src-tauri/resources/licenses/THIRD-PARTY-NOTICES.md`.
 
-**Privacy:** nothing leaves your machine unless you ask for it. Network use is
-limited to downloading Argos packages you install, checking the updater for
-releases, and — only if you select a cloud provider — sending recognized text
-to that provider under its own privacy policy. Capture, OCR, and local Argos
-translation all run locally.
+**Privacy:** Captr can use online translation services. If you select a cloud
+provider (OpenAI, LibreTranslate, MyMemory, Google Translate or Google Cloud
+Translation, DeepL, or Lingva), the recognized text from your screen selection
+is sent over the network to that provider and processed under that provider's
+privacy policy. With the default local provider, capture, OCR, and Argos
+translation run entirely on your machine and nothing leaves it. Other network
+use is limited to downloading Argos packages you install and checking the
+updater for releases.
 
 **Code signing:** free code signing provided by SignPath.io, certificate by
 SignPath Foundation. Releases are built by `.github/workflows/release.yml`
