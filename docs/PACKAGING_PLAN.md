@@ -161,3 +161,21 @@ Matrix on a fresh Windows VM (no Python/Node/Rust):
 ## Next action
 
 Approve Phase 0 spike → branch `spike/rust-translation` → gate review → Phase 1.
+
+## Phase 0 result (2026-12-07, branch `spike/rust-translation`) — PASS
+
+Spike crate: `spikes/ct2rs-translation/` (en→es `.argosmodel`, 5 fixtures vs Python baseline).
+
+- **Candidate A (`ct2rs`) works.** `Translator::with_tokenizer(model/, SentencePiece::from_file(shared.spm, shared.spm))`
+  loads Argos' single shared SentencePiece model; all 5 outputs correct Spanish (2/5 byte-exact vs Python).
+- Load 0.6–0.9 s (Python first call 6.1 s); RSS with model resident **129 MB** (Python ~1 GB).
+- **ruy backend**: clean build 4m37s, exe 5.6 MB fully static (system DLLs only, `crt-static`).
+  Per-sentence 0.2–1.6 s vs Python/MKL-wheel 0.07–0.12 s.
+- **mkl alone fails** on int8 Argos models (`No SGEMM backend on CPU`; needs oneDNN for int8).
+  **mkl+ruy**: works, ~20% faster than ruy, exe 26.7 MB, needs `nuget.exe` at build time.
+- Batching blocks in one `translate_batch`: 2.38 s/5 sentences vs 3.58 s sequential.
+
+**Decision for Phase 1:** Candidate A, `features = ["sentencepiece", "ruy"]` first (smallest exe,
+no NuGet prereq); batch OCR blocks per request; try `dnnl` feature + thread config as the
+speed-tuning task before accepting ruy's gap. PyInstaller fallback not needed. Build prereq:
+CMake on PATH (VS 2026 Build Tools bundle it on `D:` here; `windows-latest` CI has it).
