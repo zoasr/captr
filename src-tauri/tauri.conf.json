@@ -65,9 +65,19 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
     "category": "Utility",
     "shortDescription": "Offline in-place desktop translation",
+    "resources": {
+      "resources/models/": "models/",
+      "resources/licenses/": "licenses/",
+      "resources/onnxruntime.dll": "onnxruntime.dll",
+      "resources/onnxruntime_providers_shared.dll": "onnxruntime_providers_shared.dll"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": { "installMode": "currentUser", "languages": ["English"] }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/64x64.png",

@@ -1,0 +1,135 @@
+<#
+.SYNOPSIS
+  Build the Windows release artifacts: NSIS installer + portable zip + SHA256SUMS.
+  See docs/PACKAGING_PLAN.md Phase 5.
+
+.DESCRIPTION
+  1. pnpm install --frozen-lockfile (skip with -SkipInstall)
+  2. Fetch pinned OCR models into src-tauri/resources/models/ (scripts/fetch_ocr_models.py)
+  3. Stage ONNX Runtime DLLs into src-tauri/resources/ (tauri.conf bundle.resources)
+  4. pnpm tauri build --target x86_64-pc-windows-msvc (NSIS per tauri.conf bundle.targets)
+  5. Collect artifacts into release-artifacts/: Captr_<ver>_x64-setup.exe,
+     Captr_<ver>_portable-x64.zip, SHA256SUMS.txt
+
+  Prerequisites on PATH: node+pnpm, cargo (MSVC), cmake, python (or uv as fallback).
+  ONNX Runtime DLLs come from $env:CAPTR_ORT_DLL if set, else the ort-sys download
+  cache under %LOCALAPPDATA%\ort.pyke.io (populated by any previous cargo build).
+#>
+param(
+    [switch]$SkipInstall
+)
+
+$ErrorActionPreference = 'Stop'
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+Set-Location $RepoRoot
+
+function Invoke-Step([string]$Name, [scriptblock]$Body) {
+    Write-Host "`n=== $Name ===" -ForegroundColor Cyan
+    & $Body
+    if ($LASTEXITCODE -ne 0) { throw "Step failed: $Name (exit $LASTEXITCODE)" }
+}
+
+function Resolve-Python {
+    if ($env:CAPTR_PYTHON) { return $env:CAPTR_PYTHON }
+    if (Get-Command python -ErrorAction SilentlyContinue) { return 'python' }
+    if (Get-Command uv -ErrorAction SilentlyContinue) { return 'uv run python' }
+    throw 'No python found (set CAPTR_PYTHON, or install python/uv).'
+}
+
+# CMake is required by ct2rs-sys at build time. VS Build Tools bundle a CMake
+# that is not on PATH by default — discover it via vswhere before failing.
+if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
+    $vswhere = 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
+    $cmakeExe = $null
+    if (Test-Path $vswhere) {
+        $cmakeExe = & $vswhere -all -products '*' -find 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe' | Select-Object -First 1
+    }
+    if ($cmakeExe -and (Test-Path $cmakeExe)) {
+        $env:PATH = "$(Split-Path $cmakeExe);$env:PATH"
+        Write-Host "cmake not on PATH; using VS-bundled $cmakeExe"
+    } else {
+        throw 'cmake not found on PATH. Install CMake (VS C++ Build Tools bundle one) - see README prerequisites.'
+    }
+}
+
+# Low-RAM machines OOM in captr_lib release codegen (single huge rustc/LLVM process
+# plus parallel jobs). Cap cargo parallelism when free RAM is tight; CI (16 GB) unaffected.
+if (-not $env:CARGO_BUILD_JOBS) {
+    $freeGb = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1)
+    if ($freeGb -lt 6) {
+        $env:CARGO_BUILD_JOBS = '2'
+        Write-Host "free RAM ${freeGb} GB < 6 GB; CARGO_BUILD_JOBS=2 (override by setting the env var)"
+    }
+}
+
+$Version = (Get-Content src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
+$Artifacts = Join-Path $RepoRoot 'release-artifacts'
+New-Item -ItemType Directory -Force $Artifacts | Out-Null
+Write-Host "Captr $Version release build"
+
+if (-not $SkipInstall) {
+    Invoke-Step 'pnpm install' { pnpm install --frozen-lockfile }
+}
+
+Invoke-Step 'Fetch OCR models' {
+    $pythonCmd = Resolve-Python
+    if ($pythonCmd -eq 'uv run python') { uv run python scripts\fetch_ocr_models.py }
+    else { & $pythonCmd scripts\fetch_ocr_models.py }
+}
+
+Invoke-Step 'Stage ONNX Runtime DLLs' {
+    $dlls = @('onnxruntime.dll', 'onnxruntime_providers_shared.dll')
+    $srcDir = $null
+    if ($env:CAPTR_ORT_DLL -and (Test-Path $env:CAPTR_ORT_DLL)) {
+        $srcDir = $env:CAPTR_ORT_DLL
+    } else {
+        $cache = Join-Path $env:LOCALAPPDATA 'ort.pyke.io\dfbin\x86_64-pc-windows-msvc'
+        $found = Get-ChildItem $cache -Recurse -Filter onnxruntime.dll -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($found) { $srcDir = $found.Directory.FullName }
+    }
+    if (-not $srcDir) {
+        throw "ONNX Runtime DLLs not found. Run a cargo build first to populate the ort-sys cache, or set CAPTR_ORT_DLL to the lib dir."
+    }
+    foreach ($dll in $dlls) {
+        Copy-Item (Join-Path $srcDir $dll) 'src-tauri\resources' -Force
+        Write-Host "staged $dll from $srcDir"
+    }
+}
+
+# Longer than the step timeouts: tauri build includes the ct2rs C++ compile.
+Invoke-Step 'tauri build (NSIS)' { pnpm tauri build --target x86_64-pc-windows-msvc }
+
+Invoke-Step 'Collect artifacts' {
+    $releaseDir = 'src-tauri\target\x86_64-pc-windows-msvc\release'
+    $setup = Get-ChildItem "$releaseDir\bundle\nsis\*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $setup) { throw "NSIS installer not found under $releaseDir\bundle\nsis" }
+    $setupDest = Join-Path $Artifacts "Captr_${Version}_x64-setup.exe"
+    Copy-Item $setup.FullName $setupDest -Force
+
+    # Portable zip: same layout the installer produces (exe + DLLs at root,
+    # models/ + licenses/ beside it so exe-relative lookups keep working).
+    $stage = Join-Path $Artifacts "portable-$Version"
+    if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+    New-Item -ItemType Directory -Force $stage | Out-Null
+    Copy-Item "$releaseDir\captr.exe" $stage -Force
+    Copy-Item 'src-tauri\resources\onnxruntime.dll' $stage -Force
+    Copy-Item 'src-tauri\resources\onnxruntime_providers_shared.dll' $stage -Force
+    Copy-Item 'src-tauri\resources\models' (Join-Path $stage 'models') -Recurse -Force
+    Copy-Item 'src-tauri\resources\licenses' (Join-Path $stage 'licenses') -Recurse -Force
+    $zipDest = Join-Path $Artifacts "Captr_${Version}_portable-x64.zip"
+    if (Test-Path $zipDest) { Remove-Item $zipDest -Force }
+    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipDest -CompressionLevel Optimal
+    Remove-Item $stage -Recurse -Force
+
+    $hashLines = @($setupDest, $zipDest) | ForEach-Object {
+        $h = Get-FileHash $_ -Algorithm SHA256
+        "$($h.Hash.ToLower())  $(Split-Path $_ -Leaf)"
+    }
+    $hashLines | Set-Content (Join-Path $Artifacts 'SHA256SUMS.txt') -Encoding ascii
+    $hashLines | ForEach-Object { Write-Host $_ }
+}
+
+Write-Host "`nDone. Artifacts in $Artifacts :" -ForegroundColor Green
+Get-ChildItem $Artifacts | ForEach-Object {
+    Write-Host ("  {0}  ({1:N1} MB)" -f $_.Name, ($_.Length / 1MB))
+}

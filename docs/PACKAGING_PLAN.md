@@ -201,3 +201,31 @@ Native Rust translation worker (`src-tauri/src/translation_worker/`) replacing t
   missing-pair), live MyMemory cloud translate. Python workers remain as reference.
 - Known gap: `app::setup` still fails hard if a worker spawn fails (degrade-to-OCR
   startup is Phase 6 polish); speed tuning (`dnnl`) still open.
+
+## Phases 3–5 result (2026-12-07) — DONE
+
+- **Phase 3 (OCR models):** `scripts/fetch_ocr_models.py` (stdlib-only) downloads pinned
+  (SHA-256) v6-small + 4 script packs (65.6 MB) into `src-tauri/resources/models/ocr/`
+  (gitignored) and generates `dict.txt` files (v6 dict verified byte-identical to
+  ppocr-rs's own extraction). Host `setup()` seeds missing files into the model cache
+  from bundle resources before spawning workers (`ocr::models::seed_bundled_models`);
+  dev/unbundled runs keep the download fallback. **Cache root moved** to
+  `%LOCALAPPDATA%\com.captr.desktop\ocr-models`: the old hand-rolled
+  `%LOCALAPPDATA%\captr\ocr-models` collides case-insensitively with the NSIS per-user
+  install dir `%LOCALAPPDATA%\Captr\` (found when uninstall left the cache inside the
+  install tree).
+- **Phase 4 (bundle config):** `bundle.targets: ["nsis"]`; resources map form
+  (`resources/models/`→`models/`, `resources/licenses/`→`licenses/`,
+  `onnxruntime*.dll`→install root beside the exe, where `ort.rs` already looks);
+  `webviewInstallMode: downloadBootstrapper`; NSIS `currentUser`, English.
+- **Phase 5 (pipeline):** `scripts/build-release.ps1` (pnpm install → fetch models →
+  stage ORT DLLs → `tauri build` → installer + portable zip + SHA256SUMS in
+  `release-artifacts/`; auto-discovers VS-bundled CMake via vswhere) and
+  `.github/workflows/release.yml` (tag `v*` / manual dispatch, `windows-latest`,
+  cargo + model caches, artifact upload, GitHub release publish).
+- **Verified locally end-to-end:** release build produced
+  `Captr_0.1.0_x64-setup.exe` (80.5 MB) and `Captr_0.1.0_portable-x64.zip` (85.7 MB);
+  portable zip worker NDJSON test passes; portable + installed launches seed the model
+  cache from bundle resources; silent NSIS install → seeded launch → silent uninstall
+  leaves user data (settings/cache) intact. CI itself is untested until the first tag push.
+- Signing + updater remain Phase 7. Clean-VM matrix is Phase 6.
