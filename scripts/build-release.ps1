@@ -178,13 +178,18 @@ Invoke-Step 'Collect artifacts' {
     Copy-Item $setup.FullName $setupDest -Force
 
     # Updater artifacts (only when TAURI_SIGNING_PRIVATE_KEY was set for the build).
-    $latestJson = Join-Path $releaseDir 'bundle\nsis\latest.json'
-    if (Test-Path $latestJson) {
+    # Tauri drops latest.json in the bundle root and .sig files next to each
+    # installer (bundle\nsis\); search recursively instead of assuming a spot.
+    $latestJson = Get-ChildItem "$releaseDir\bundle" -Recurse -Filter 'latest.json' -ErrorAction SilentlyContinue |
+        Select-Object -First 1 -ExpandProperty FullName
+    $sigs = Get-ChildItem "$releaseDir\bundle" -Recurse -Filter '*.sig' -ErrorAction SilentlyContinue
+    if ($latestJson) {
         Copy-Item $latestJson $Artifacts -Force
-        Get-ChildItem "$releaseDir\bundle\nsis\*.sig" -ErrorAction SilentlyContinue | ForEach-Object {
-            Copy-Item $_.FullName $Artifacts -Force
-        }
-        Write-Host 'copied updater artifacts (latest.json + signatures)'
+        Write-Host "copied updater latest.json from $latestJson"
+    }
+    foreach ($sig in $sigs) {
+        Copy-Item $sig.FullName $Artifacts -Force
+        Write-Host "copied updater signature $($sig.Name)"
     }
 
     # Portable zip: same layout the installer produces (exe + DLLs at root,

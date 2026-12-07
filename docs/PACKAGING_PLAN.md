@@ -250,7 +250,7 @@ Native Rust translation worker (`src-tauri/src/translation_worker/`) replacing t
   `build-release.ps1` only when the key env is present. Authenticode plumbing ready
   (`-SigningThumbprint` + CI import from `WINDOWS_PFX_*` secrets) but no certificate
   exists yet — builds are unsigned until one is supplied.
-- **CI:** workflow verified end-to-end on `windows-latest` (2026-12-07): cold-cache
-  ORT download fallback, model fetch, NSIS build, artifact upload all pass
-  (29m42s). Two workflow bugs were found and fixed by real runs (secrets-in-`if`,
-  cold ort cache).
+- **CI:** workflow verified end-to-end on `windows-latest` (2026-12-07, ruy and
+  dnnl+mkl backends): cold-cache ORT download fallback, model fetch, NSIS build,
+  artifact upload all pass (~30 min cold). Bugs found by real runs and fixed:
+  secrets-in-`if`, cold ort cache, updater-artifact collect path.
