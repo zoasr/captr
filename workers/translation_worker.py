@@ -45,7 +45,12 @@ TRANSLATORS = {}
 MEMORY_LIMIT_MB = int(os.environ.get("CAPTR_TRANSLATION_MEMORY_MB", "4096"))
 CLOUD_LANG_CODES = {"zh-cht": "zh-TW"}
 OPENAI_DEFAULT = "https://api.openai.com/v1"
-LIBRETRANSLATE_DEFAULT = "https://translate.argosopentech.com"
+LIBRETRANSLATE_DEFAULT = "https://libretranslate.com"
+MYMEMORY_DEFAULT = "https://api.mymemory.translated.net"
+GOOGLE_GTX_DEFAULT = "https://translate.googleapis.com"
+GOOGLE_CLOUD_DEFAULT = "https://translation.googleapis.com"
+DEEPL_DEFAULT = "https://api-free.deepl.com"
+LINGVA_DEFAULT = "https://lingva.dialectapp.org"
 MAX_CHUNK_CHARS = 4000
 
 
@@ -53,13 +58,28 @@ def cloud_code(code):
     return CLOUD_LANG_CODES.get(code, code)
 
 
+def google_code(code):
+    # Google-family APIs (gtx, Cloud, MyMemory, Lingva) distinguish zh variants.
+    return {"zh": "zh-CN", "zh-cht": "zh-TW"}.get(code, code)
+
+
+def deepl_code(code, target=False):
+    # ponytail: fixed variants (EN-GB/PT-PT/ZH-HANS) — app lang list is unregionalised.
+    if target:
+        variants = {"en": "EN-GB", "pt": "PT-PT", "zh": "ZH-HANS", "zh-cht": "ZH-HANT"}
+    else:
+        variants = {"zh": "ZH", "zh-cht": "ZH"}
+    return variants.get(code, code.upper())
+
+
 def clean_text(text):
     return re.sub(r"\s+", " ", html.unescape(text)).strip()
 
 
-def read_json(request):
+def read_json(request, timeout=30):
+    request.add_header("User-Agent", "Captr-Translation/1.0")  # python-urllib UA is bot-blocked (CF 403/1010)
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:300]
@@ -68,7 +88,7 @@ def read_json(request):
         raise RuntimeError(f"Could not reach translation endpoint: {exc.reason}") from exc
 
 
-def cloud_translate(text, source, target, config):
+def cloud_translate(text, source, target, config, timeout=30):
     provider = config.get("provider", "local")
     api_key = config.get("apiKey") or ""
     endpoint = (config.get("endpoint") or "").strip().rstrip("/")
@@ -102,7 +122,7 @@ def cloud_translate(text, source, target, config):
                 "Content-Type": "application/json",
             },
         )
-        payload = read_json(request)
+        payload = read_json(request, timeout)
         return payload["choices"][0]["message"]["content"].strip()
 
     if provider == "libretranslate":
@@ -118,8 +138,74 @@ def cloud_translate(text, source, target, config):
             f"{endpoint}/translate",
             data=urllib.parse.urlencode(data).encode("utf-8"),
         )
-        payload = read_json(request)
+        payload = read_json(request, timeout)
         return payload["translatedText"]
+
+    if provider == "mymemory":
+        endpoint = endpoint or MYMEMORY_DEFAULT
+        params = {"q": text, "langpair": f"{google_code(source)}|{google_code(target)}"}
+        if api_key:  # apiKey field carries the contact email in the UI for this provider
+            params["de"] = api_key
+        url = f"{endpoint}/get?{urllib.parse.urlencode(params)}"
+        payload = read_json(urllib.request.Request(url), timeout)
+        if str(payload.get("responseStatus")) != "200":
+            raise RuntimeError(payload.get("responseDetails") or "MyMemory request failed")
+        return payload["responseData"]["translatedText"]
+
+    if provider == "google-gtx":
+        # ponytail: unofficial Google endpoint, no key/SLA; may be blocked or change shape.
+        endpoint = endpoint or GOOGLE_GTX_DEFAULT
+        params = {
+            "client": "gtx", "sl": google_code(source), "tl": google_code(target),
+            "dt": "t", "q": text,
+        }
+        url = f"{endpoint}/translate_a/single?{urllib.parse.urlencode(params)}"
+        payload = read_json(urllib.request.Request(url), timeout)
+        return "".join(chunk[0] for chunk in payload[0] if chunk and chunk[0])
+
+    if provider == "google-cloud":
+        if not api_key:
+            raise RuntimeError("Google Cloud API key is missing in translation options")
+        endpoint = endpoint or GOOGLE_CLOUD_DEFAULT
+        body = {
+            "q": text, "source": google_code(source), "target": google_code(target),
+            "format": "text",
+        }
+        url = f"{endpoint}/language/translate/v2?key={urllib.parse.quote(api_key, safe='')}"
+        request = urllib.request.Request(
+            url, data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        payload = read_json(request, timeout)
+        return payload["translations"][0]["translatedText"]
+
+    if provider == "deepl":
+        if not api_key:
+            raise RuntimeError("DeepL API key is missing in translation options")
+        endpoint = endpoint or DEEPL_DEFAULT
+        data = urllib.parse.urlencode({
+            "text": text,
+            "source_lang": deepl_code(source),
+            "target_lang": deepl_code(target, target=True),
+        }).encode("utf-8")
+        request = urllib.request.Request(
+            f"{endpoint}/v2/translate", data=data,
+            headers={
+                "Authorization": f"DeepL-Auth-Key {api_key}",
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+        )
+        payload = read_json(request, timeout)
+        return payload["translations"][0]["text"]
+
+    if provider == "lingva":
+        endpoint = endpoint or LINGVA_DEFAULT
+        query = urllib.parse.quote(text, safe="")
+        url = f"{endpoint}/api/v1/{google_code(source)}/{google_code(target)}/{query}"
+        payload = read_json(urllib.request.Request(url), timeout)
+        if payload.get("error"):
+            raise RuntimeError(payload["error"])
+        return payload["translation"]
 
     raise RuntimeError(f"Unknown translation provider: {provider}")
 
@@ -131,7 +217,13 @@ def validate_cloud_config(config):
             raise RuntimeError("OpenAI API key is missing in translation options")
         if not config.get("model"):
             raise RuntimeError("OpenAI model is missing in translation options")
-    elif provider != "local" and provider != "libretranslate":
+    elif provider == "google-cloud" and not config.get("apiKey"):
+        raise RuntimeError("Google Cloud API key is missing in translation options")
+    elif provider == "deepl" and not config.get("apiKey"):
+        raise RuntimeError("DeepL API key is missing in translation options")
+    elif provider not in (
+        "local", "libretranslate", "mymemory", "google-gtx", "google-cloud", "deepl", "lingva",
+    ):
         raise RuntimeError(f"Unknown translation provider: {provider}")
 
 
@@ -195,6 +287,11 @@ def handle(request):
             translation.translate("a")  # force sentencepiece/model load before first use
         else:
             validate_cloud_config(config)
+            # Probe: endpoint reachable + credentials/model/pair accepted,
+            # before the user commits to selecting an area. Result discarded.
+            # ponytail: one tiny request per prepare; real health endpoints
+            # per provider only if this ever costs too much quota.
+            cloud_translate("a", source, target, config, timeout=10)
         return {"ok": True}
 
     results = []

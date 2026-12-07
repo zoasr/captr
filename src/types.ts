@@ -15,7 +15,15 @@ export type Rect = {
   height: number;
 };
 
-export type TranslationProvider = "local" | "openai" | "libretranslate";
+export type TranslationProvider =
+  | "local"
+  | "openai"
+  | "libretranslate"
+  | "mymemory"
+  | "google-gtx"
+  | "google-cloud"
+  | "deepl"
+  | "lingva";
 
 export type TranslationConfig = {
   provider: TranslationProvider;

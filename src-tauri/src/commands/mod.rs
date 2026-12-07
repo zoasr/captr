@@ -7,6 +7,7 @@
 
 pub mod live;
 pub mod ocr;
+pub mod open_url;
 pub mod packages;
 pub mod prepare;
 pub mod selection;

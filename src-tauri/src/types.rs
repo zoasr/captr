@@ -26,7 +26,8 @@ pub struct CaptureResult {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TranslationConfig {
-	/// `local`, `openai`, or `libretranslate`.
+	/// `local`, `openai`, `libretranslate`, `mymemory`, `google-gtx`, `google-cloud`, `deepl`, or `lingva`.
+	/// For `mymemory` the keychain-stored `apiKey` carries the contact email instead of a key.
 	pub provider: String,
 	/// Provider endpoint URL. For local Argos translation this is unused by the worker.
 	pub endpoint: String,
