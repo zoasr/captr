@@ -179,3 +179,25 @@ Spike crate: `spikes/ct2rs-translation/` (en→es `.argosmodel`, 5 fixtures vs P
 no NuGet prereq); batch OCR blocks per request; try `dnnl` feature + thread config as the
 speed-tuning task before accepting ruy's gap. PyInstaller fallback not needed. Build prereq:
 CMake on PATH (VS 2026 Build Tools bundle it on `D:` here; `windows-latest` CI has it).
+
+## Phase 1 result (2026-12-07) — DONE
+
+Native Rust translation worker (`src-tauri/src/translation_worker/`) replacing the Python worker:
+
+- `--translation-worker` re-exec serves the unchanged NDJSON protocol
+  (`warm`/`translate`/`listPackages`); host spawn is now two native sentinels,
+  `workers/python.rs` deleted, no `CAPTR_PYTHON`/`CARGO_MANIFEST_DIR` paths remain.
+- Local: ct2rs `ruy` backend, shared-SPM Argos packages, punctuation sentence split,
+  batched `translate_batch`, `en` pivot, max-2 resident models then exit-for-host-restart.
+- Packages: Rust installer (Argos index → `.argosmodel` download → unzip →
+  normalize `translate-xx_yy-*`/`xx_yy` top dir to `<src>_<tgt>`) under
+  `%APPDATA%\com.captr.desktop\argos\packages` (`CAPTR_ARGOS_PACKAGES` override).
+- Cloud: all 7 providers ported to ureq (OpenAI, LibreTranslate, MyMemory,
+  google-gtx, google-cloud, DeepL, Lingva).
+- Build: `src-tauri/.cargo/config.toml` sets Windows `crt-static` (ct2rs requirement)
+  so plain `cargo build`/`pnpm tauri dev` work; CMake on PATH is now a build prereq.
+- Verified: `cargo test` green (incl. new split/clean unit tests + live ignored
+  installer test), NDJSON acceptance run vs extracted en→es (warm/translate/list/
+  missing-pair), live MyMemory cloud translate. Python workers remain as reference.
+- Known gap: `app::setup` still fails hard if a worker spawn fails (degrade-to-OCR
+  startup is Phase 6 polish); speed tuning (`dnnl`) still open.

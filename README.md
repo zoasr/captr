@@ -2,23 +2,23 @@
 
 Windows-first, offline-first desktop translator. A floating toolbar lets you drag over any region of the primary monitor; recognized text is translated offline and shown in place on a transparent, click-through desktop overlay.
 
-> Prototype: primary monitor only. Global shortcut, continuous monitoring, and packaged Python sidecars are subsequent milestones.
+> Prototype: primary monitor only. Global shortcut, continuous monitoring, and packaged builds are subsequent milestones (see `docs/PACKAGING_PLAN.md`).
 
 ## Stack
 
 - Tauri 2 + React + TypeScript + Vite
 - Rust + XCap for monitor capture
-- Separate Python workers over JSON stdin/stdout
-- PaddleOCR 2.10 for OCR
-- Argos Translate for offline translation
+- Native Rust workers over JSON stdin/stdout (OCR via ppocr-rs/ONNX; translation via ct2rs/CTranslate2)
+- Argos Translate packages for offline translation (Python workers in `workers/` are reference-only)
 
 ## Prerequisites (Windows)
 
 1. Install Node.js 20+ and pnpm (or npm).
 2. Install Rust stable 1.85+ using [rustup](https://rustup.rs/) (the selected XCap release uses the Rust 2024 edition).
 3. Install Microsoft C++ Build Tools (Desktop development with C++).
-4. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). It provisions the Python 3.10 required by the pinned PaddlePaddle CPU wheel.
-5. Install Tauri prerequisites: https://v2.tauri.app/start/prerequisites/
+4. Ensure `cmake` is on PATH (the C++ Build Tools workload bundles one; ct2rs-sys compiles CTranslate2/SentencePiece via CMake at build time).
+5. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). It provisions the Python 3.10 required by the pinned PaddlePaddle CPU wheel.
+6. Install Tauri prerequisites: https://v2.tauri.app/start/prerequisites/
 
 ## Run
 
@@ -34,16 +34,11 @@ uv sync --frozen
 pnpm tauri dev
 ```
 
-The Rust process locates Python using `CAPTR_PYTHON` if set, otherwise `python`. Set it to the uv-created environment if plain `python` is not on PATH:
-
-```powershell
-$env:CAPTR_PYTHON = (Resolve-Path .venv\Scripts\python.exe).Path
-pnpm tauri dev
-```
+The translation worker is native Rust (`captr.exe --translation-worker`); no Python is needed to run the app. `uv sync --frozen` above is only required to run the reference Python workers in `workers/` directly.
 
 ## Install an Argos language package
 
-The translation worker does not download packages automatically. Install them explicitly while online:
+The translation worker does not download packages automatically. Install them explicitly while online, from the app's Translation options panel (the Rust worker downloads + extracts the `.argosmodel` itself), or from the command line in dev:
 
 ```powershell
 uv run python scripts\install_argos_package.py ja en
