@@ -33,7 +33,6 @@
 * {
   box-sizing: border-box;
   corner-shape: superellipse(2) !important;
-  border-radius: 30px !important;
 }
 html,
 body,
