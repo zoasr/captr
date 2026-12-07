@@ -191,6 +191,28 @@ Invoke-Step 'Collect artifacts' {
         Copy-Item $sig.FullName $Artifacts -Force
         Write-Host "copied updater signature $($sig.Name)"
     }
+    # Tauri emits the .sig but (2.12.x) no latest.json for NSIS builds; generate
+    # it in the standard updater format when a signature exists. The download
+    # URL assumes the tag-release asset name Captr_<version>_x64-setup.exe.
+    $setupSig = $sigs | Where-Object { $_.Name -like '*setup.exe.sig' } | Select-Object -First 1
+    if ($setupSig -and -not $latestJson) {
+        $slug = 'zoasr/captr'
+        $remote = (git remote get-url origin 2>$null)
+        if ($remote -match 'github\.com[:/]([^/]+/[^/.]+)') { $slug = $Matches[1] }
+        $latestObj = [ordered]@{
+            version = $Version
+            notes = ''
+            pub_date = (Get-Date -AsUTC -Format 'yyyy-MM-ddTHH:mm:ssZ')
+            platforms = [ordered]@{
+                'windows-x86_64' = [ordered]@{
+                    signature = (Get-Content $setupSig.FullName -Raw).Trim()
+                    url = "https://github.com/$slug/releases/download/v$Version/Captr_${Version}_x64-setup.exe"
+                }
+            }
+        }
+        $latestObj | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $Artifacts 'latest.json') -Encoding utf8
+        Write-Host "generated latest.json (signature from $($setupSig.Name), slug $slug)"
+    }
 
     # Portable zip: same layout the installer produces (exe + DLLs at root,
     # models/ + licenses/ beside it so exe-relative lookups keep working).
