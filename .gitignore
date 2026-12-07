@@ -12,6 +12,7 @@ src-tauri/gen/
 # Packaging build inputs/outputs (fetched by scripts/fetch_ocr_models.py + build-release.ps1)
 src-tauri/resources/models/
 src-tauri/resources/onnxruntime*.dll
+src-tauri/resources/vcomp140.dll
 release-artifacts/
 # Tauri updater signing keys (live in ~/.captr/, set as CI secrets — never commit)
 **/*.key

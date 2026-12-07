@@ -62,14 +62,29 @@ Build 3m32s (incremental), exe 26.7 MB. Per-sentence 0.18–1.25 s vs ruy-only
 0.20–1.58 s. Batching all 5 sentences in one `translate_batch`: 2.38 s total
 (vs 3.58 s sequential) — Phase 1 worker should batch OCR blocks.
 
+### dnnl + mkl combo — works, ~3.5× ruy batched (ADOPTED for the app)
+
+Build 16m50s at `CARGO_BUILD_JOBS=2` on a 7.9 GB machine (oneDNN compiles from
+source; needs `nuget.exe` for the MKL prebuild and several GB of disk in
+CARGO_HOME). Exe 56.8 MB. Runtime deps: system DLLs + `VCOMP140.DLL` (OpenMP —
+must ship beside the exe). Batch all 5 sentences: **0.687 s** (vs ruy 2.38 s,
+Python warm ~0.4 s); per-sentence 0.18–0.45 s. Outputs identical to the other
+backends (same 2/5 exact vs Python). Adopted in `src-tauri/Cargo.toml`
+(`features = ["sentencepiece", "dnnl", "mkl"]`) + VCOMP140 staging in
+`scripts/build-release.ps1`.
+
 ## Verdict: PASS (gate criteria met)
 
 Correct output (2/5 byte-exact, all 5 semantically correct) · load 0.6–0.9 s ·
 RSS 129 MB · clean release build · DLLs enumerated (system only, static).
 
-**Phase 1 recommendation:** ship `features = ["sentencepiece", "ruy"]`
+**Phase 1 recommendation (superseded):** ship `features = ["sentencepiece", "ruy"]`
 (5.6 MB exe, no NuGet CI prereq), batch blocks per request, and treat speed as
 a Phase 1 tuning item: try the `dnnl` feature (oneDNN, what Python's wheel
 uses) and `Config::num_threads_per_replica` before accepting ruy's ~8× gap
 vs Python (0.07–0.12 s/block). The `mkl+ruy` combo is the fallback if `dnnl`
 doesn't pan out. Committed `Cargo.toml` is the ruy-only config.
+
+**Adopted (2026-12-07):** `dnnl+mkl` (see above) — the app ships
+`features = ["sentencepiece", "dnnl", "mkl"]`, batches blocks, and stages
+`VCOMP140.DLL` via the release script. This spike's `Cargo.toml` matches.

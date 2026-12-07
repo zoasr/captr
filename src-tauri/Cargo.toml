@@ -30,9 +30,11 @@ ppocr-rs = { version = "0.7.3", features = [
 ureq = { version = "2", features = ["json"] }
 uuid = { version = "1", features = ["v4"] }
 # Rust translation worker (Phase 1, docs/PACKAGING_PLAN.md): CTranslate2 FFI for local Argos
-# packages (sentencepiece feature = shared SPM tokenizer) + ruy CPU backend (static, no extra
-# DLLs; mkl+ruy/dnnl are Phase 1 tuning candidates). zip extracts .argosmodel downloads.
-ct2rs = { version = "0.11", default-features = false, features = ["sentencepiece", "ruy"] }
+# packages (sentencepiece feature = shared SPM tokenizer). Backend dnnl+mkl (oneDNN int8 GEMM +
+# Intel MKL static, chosen by the Phase 0/1 spike: ~3.5x faster batched translation than ruy;
+# needs nuget.exe at build time for intel-onemkl-prebuild, and ships VCOMP140.DLL at runtime).
+# zip extracts .argosmodel downloads.
+ct2rs = { version = "0.11", default-features = false, features = ["sentencepiece", "dnnl", "mkl"] }
 zip = "2"
 
 # Linux-only: Wayland `wl_surface` input-region override for click-through.

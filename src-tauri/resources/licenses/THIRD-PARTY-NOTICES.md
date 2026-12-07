@@ -12,7 +12,9 @@ vendored next to this file (fetched by `scripts/fetch_licenses.py`).
 | ONNX Runtime 1.20.0 | OCR inference runtime (`onnxruntime.dll`) | MIT | `onnxruntime-MIT.txt`¹ |
 | ct2rs | Rust CTranslate2 bindings | MIT | `ct2rs-MIT.txt` |
 | CTranslate2 | Translation inference engine | MIT | `ctranslate2-MIT.txt` |
-| ruy | CPU GEMM kernels (ct2rs backend) | Apache-2.0 | `ruy-APACHE.txt` |
+| ruy | CPU GEMM kernels (available ct2rs backend) | Apache-2.0 | `ruy-APACHE.txt` |
+| oneDNN | CPU int8/float GEMM (ct2rs `dnnl` backend) | MIT | `oneDNN-MIT.txt` |
+| Intel oneMKL (static) | CPU GEMM (ct2rs `mkl` backend) | Intel Simplified Software License | text at intel.com oneMKL EULA² |
 | SentencePiece | Tokenizer (ct2rs + Argos models) | Apache-2.0 | `sentencepiece-APACHE.txt` |
 | Noto Sans variable fonts (@fontsource) | UI fonts | SIL OFL 1.1 | `noto-OFL.txt` |
 | Argos Translate packages (user-downloaded at runtime, not bundled) | Translation models | per-package (see each package's `metadata.json`) | — |
@@ -22,7 +24,12 @@ vendored next to this file (fetched by `scripts/fetch_licenses.py`).
 (upstream tag v1.21.1 LICENSE). Re-verify against the shipped binary's notices
 when the repository is public again.
 
+² Intel oneMKL is redistributed as static libraries via the
+`intelmkl.static.win-x64` NuGet package under the Intel Simplified Software
+License (https://www.intel.com/content/www/us/en/developer/articles/license/intel-oneapi-mkl-eula.html);
+no text is vendored in-tree — redistribution terms were accepted at build time
+via the package. Re-verify before commercial distribution.
+
 Transitive Rust dependencies (hundreds) are under their respective open-source
 licenses as declared in their crate metadata; direct dependencies are listed
-above. If the `dnnl`/`mkl` ct2rs backends are adopted, add oneDNN (MIT) and
-Intel MKL (Intel Simplified Software License) texts here.
+above.

@@ -84,7 +84,8 @@
       "resources/models/": "models/",
       "resources/licenses/": "licenses/",
       "resources/onnxruntime.dll": "onnxruntime.dll",
-      "resources/onnxruntime_providers_shared.dll": "onnxruntime_providers_shared.dll"
+      "resources/onnxruntime_providers_shared.dll": "onnxruntime_providers_shared.dll",
+      "resources/vcomp140.dll": "vcomp140.dll"
     },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },

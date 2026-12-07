@@ -55,6 +55,19 @@ if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
     }
 }
 
+# ct2rs `mkl` feature downloads Intel MKL via NuGet at build time (intel-onemkl-prebuild
+# shells out to nuget.exe). CI runners include it; dev machines may not — fetch standalone.
+if (-not (Get-Command nuget -ErrorAction SilentlyContinue)) {
+    $nugetBin = Join-Path $env:TEMP 'captr-bin'
+    New-Item -ItemType Directory -Force $nugetBin | Out-Null
+    $nugetExe = Join-Path $nugetBin 'nuget.exe'
+    if (-not (Test-Path $nugetExe)) {
+        Write-Host 'nuget not on PATH; downloading standalone nuget.exe'
+        Invoke-WebRequest -Uri 'https://dist.nuget.org/win-x86-commandline/latest/nuget.exe' -OutFile $nugetExe
+    }
+    $env:PATH = "$nugetBin;$env:PATH"
+}
+
 # Low-RAM machines OOM in captr_lib release codegen (single huge rustc/LLVM process
 # plus parallel jobs). Cap cargo parallelism when free RAM is tight; CI (16 GB) unaffected.
 if (-not $env:CARGO_BUILD_JOBS) {
@@ -112,6 +125,19 @@ Invoke-Step 'Stage ONNX Runtime DLLs' {
         Copy-Item (Join-Path $srcDir $dll) 'src-tauri\resources' -Force
         Write-Host "staged $dll from $srcDir"
     }
+
+    # OpenMP runtime for oneDNN/MKL (ct2rs dnnl+mkl backends link VCOMP140.DLL dynamically).
+    $vcompDest = 'src-tauri\resources\vcomp140.dll'
+    $vcomp = Join-Path $env:SystemRoot 'System32\vcomp140.dll'
+    if (-not (Test-Path $vcomp)) {
+        $vcomp = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio','C:\Program Files (x86)\Microsoft Visual Studio','D:\Microsoft Visual Studio' -Recurse -Filter vcomp140.dll -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1 -ExpandProperty FullName
+    }
+    if (-not $vcomp -or -not (Test-Path $vcomp)) {
+        throw 'VCOMP140.DLL not found (needed by the dnnl/mkl translation backends). Install the VC++ Redistributable or VS Build Tools.'
+    }
+    Copy-Item $vcomp $vcompDest -Force
+    Write-Host "staged vcomp140.dll from $vcomp"
 }
 
 # Optional bundle overrides via a --config file (kept out of tauri.conf.json so
@@ -169,6 +195,7 @@ Invoke-Step 'Collect artifacts' {
     Copy-Item "$releaseDir\captr.exe" $stage -Force
     Copy-Item 'src-tauri\resources\onnxruntime.dll' $stage -Force
     Copy-Item 'src-tauri\resources\onnxruntime_providers_shared.dll' $stage -Force
+    Copy-Item 'src-tauri\resources\vcomp140.dll' $stage -Force
     Copy-Item 'src-tauri\resources\models' (Join-Path $stage 'models') -Recurse -Force
     Copy-Item 'src-tauri\resources\licenses' (Join-Path $stage 'licenses') -Recurse -Force
     $zipDest = Join-Path $Artifacts "Captr_${Version}_portable-x64.zip"

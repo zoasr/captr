@@ -52,6 +52,11 @@ FILES = [
     ("ruy-APACHE.txt", [
         "https://raw.githubusercontent.com/google/ruy/master/LICENSE",
     ]),
+    ("oneDNN-MIT.txt", [
+        "https://raw.githubusercontent.com/uxlfoundation/oneDNN/main/LICENSE",
+    ]),
+    # Intel oneMKL: no stable raw LICENSE URL (NuGet static package terms);
+    # see THIRD-PARTY-NOTICES.md note 2. Not vendored.
     ("sentencepiece-APACHE.txt", [
         "https://raw.githubusercontent.com/google/sentencepiece/master/LICENSE",
     ]),
