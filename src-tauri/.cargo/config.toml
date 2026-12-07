@@ -1,0 +1,5 @@
+# ct2rs-sys (CTranslate2 C++ build) on Windows requires static CRT to link cleanly;
+# set it here so plain `cargo build` / `pnpm tauri dev` work without RUSTFLAGS env.
+# Target-specific so non-Windows builds are unaffected.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

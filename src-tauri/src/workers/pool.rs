@@ -20,12 +20,12 @@ pub struct Worker {
 	pub is_ocr: bool,
 }
 
-/// Native OCR worker + Python translation worker.
+/// Native OCR worker + native translation worker.
 #[derive(Clone)]
 pub struct Workers {
 	/// Native `ppocr-rs` OCR worker (`"ocr_worker.rs"` sentinel, current exe `--ocr-worker`).
 	pub ocr: Worker,
-	/// Python `translation_worker.py` worker.
+	/// Native translation worker (`"translation_worker.rs"` sentinel, current exe `--translation-worker`).
 	pub translation: Worker,
 }
 

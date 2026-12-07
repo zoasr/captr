@@ -3,7 +3,7 @@
 use crate::types::{OcrBlock, TranslationConfig, TranslationResult};
 use crate::workers::{call_worker, protocol, Workers};
 
-/// Translate OCR blocks via `translation_worker.py`.
+/// Translate OCR blocks via the native translation worker (`--translation-worker`).
 ///
 /// `action:"translate"`, `blocks`, `sourceLanguage`, `targetLanguage`, `translationConfig`.
 /// `translationConfig.provider` `local|openai|libretranslate`; `apiKey` keychain-loaded.

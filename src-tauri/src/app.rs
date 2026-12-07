@@ -11,7 +11,7 @@ use crate::workers::{spawn_worker, Workers};
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
-/// Run native OCR worker if `--ocr-worker`; else build/run Tauri app.
+/// Run native OCR/translation worker if `--ocr-worker`/`--translation-worker`; else build/run Tauri app.
 ///
 /// `tauri::Builder::default`, `setup`, `invoke_handler`, `tauri::generate_context!()`,
 /// `.expect("error while running Captr")`.
@@ -21,6 +21,10 @@ pub fn run() {
 	let _ = ocr::ort::configure();
 	if std::env::args().any(|argument| argument == paths::OCR_WORKER_ARG) {
 		ocr::run_worker();
+		return;
+	}
+	if std::env::args().any(|argument| argument == paths::TRANSLATION_WORKER_ARG) {
+		crate::translation_worker::run();
 		return;
 	}
 	tauri::Builder::default()
@@ -60,7 +64,7 @@ pub fn run() {
 /// Tauri `setup`.
 ///
 /// `app.manage(SessionState,ImageState,LiveState,StatusState)`. `set_status` `starting`.
-/// `spawn_worker("ocr_worker.rs",is_ocr=true)`, `spawn_worker("translation_worker.py",false)`.
+/// `spawn_worker("ocr_worker.rs",is_ocr=true)`, `spawn_worker("translation_worker.rs",false)`.
 /// `app.manage(workers.clone())`. `window::install_tray`, `window::hide_on_close`.
 /// Note original `app.manage(StatusState::default())` + separate local `StatusState`;
 /// `Worker.status` uses local; commands use managed. No overlay click-through at startup
@@ -82,7 +86,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 	);
 	let workers = Workers {
 		ocr: spawn_worker(paths::OCR_WORKER_SENTINEL, &handle, &status, true)?,
-		translation: spawn_worker(paths::TRANSLATION_WORKER_SCRIPT, &handle, &status, false)?,
+		translation: spawn_worker(paths::TRANSLATION_WORKER_SENTINEL, &handle, &status, false)?,
 	};
 	app.manage(workers.clone());
 	// Register the persisted capture shortcut (default on older files, none

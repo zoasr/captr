@@ -7,9 +7,9 @@
 //!
 //! `src-tauri/src/` modules replace the former monolithic `lib.rs`. `mod ocr` is now
 //! `src-tauri/src/ocr/`. No `src-tauri/gen`/`target` edits. `main.rs`, `build.rs`,
-//! `Cargo.toml`, `tauri.conf.json`, `capabilities/` unchanged. `CARGO_MANIFEST_DIR/../workers`,
-//! `CARGO_MANIFEST_DIR/../scripts`, `CAPTR_PYTHON`, `CAPTR_MODEL_DIR`,
-//! `CAPTR_ORT_DLL`, `--ocr-worker`, `worker-status`, `overlay-start`, `live-*`.
+//! `Cargo.toml`, `tauri.conf.json`, `capabilities/` unchanged. Native translation
+//! worker in `translation_worker`. `CAPTR_MODEL_DIR`,
+//! `CAPTR_ORT_DLL`, `--ocr-worker`, `--translation-worker`, `worker-status`, `overlay-start`, `live-*`.
 //! camelCase JSON across `src/types.ts`, serde, Python. API keys only in OS keychain.
 //! `pnpm build`, `cargo test`; no `pnpm test`. See `AGENTS.md`, `docs/IMPLEMENTATION_PLAN.md`.
 
@@ -24,6 +24,7 @@ mod ocr_pipeline;
 mod settings;
 mod state;
 mod translation;
+mod translation_worker;
 mod types;
 mod window;
 mod workers;

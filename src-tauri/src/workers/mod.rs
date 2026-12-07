@@ -6,22 +6,18 @@
 //! restarts once on dead-process/`Worker exited unexpectedly`. `Workers` owns
 //! `ocr` + `translation`; `Workers::shutdown` kills and waits both.
 //!
-//! Native OCR `script == "ocr_worker.rs"` spawns `current_exe --ocr-worker`.
-//! Python scripts spawn `python_executable` + `CARGO_MANIFEST_DIR/../workers/<script>`;
-//! `translation_worker.py` is currently the only Python worker. `CAPTR_PYTHON`
-//! overrides Python. `CARGO_MANIFEST_DIR/../workers` and `CARGO_MANIFEST_DIR/../scripts`
-//! path relationships are preserved.
+//! Both workers are native re-execs of `current_exe`: `ocr_worker.rs` sentinel
+//! spawns `--ocr-worker`, `translation_worker.rs` sentinel spawns
+//! `--translation-worker` (served by `crate::translation_worker`).
 
 pub mod call;
 pub mod paths;
 pub mod pool;
 pub mod process;
 pub mod protocol;
-pub mod python;
 pub mod warm;
 
 pub use call::call_worker;
 pub use pool::{spawn_worker, Worker, Workers};
 // `spawn_child_process` and `ChildProcess` live in `workers::process`.
-pub use python::python_executable;
 pub use warm::warm_workers;

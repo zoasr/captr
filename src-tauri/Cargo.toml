@@ -26,8 +26,13 @@ ppocr-rs = { version = "0.7.3", features = [
     "example-dynamic",
     "test-binaries",
 ] }
-ureq = "2"
+ureq = { version = "2", features = ["json"] }
 uuid = { version = "1", features = ["v4"] }
+# Rust translation worker (Phase 1, docs/PACKAGING_PLAN.md): CTranslate2 FFI for local Argos
+# packages (sentencepiece feature = shared SPM tokenizer) + ruy CPU backend (static, no extra
+# DLLs; mkl+ruy/dnnl are Phase 1 tuning candidates). zip extracts .argosmodel downloads.
+ct2rs = { version = "0.11", default-features = false, features = ["sentencepiece", "ruy"] }
+zip = "2"
 
 # Linux-only: Wayland `wl_surface` input-region override for click-through.
 # Tauri/tao's GTK input shapes are X11-only, so we talk to Wayland directly.

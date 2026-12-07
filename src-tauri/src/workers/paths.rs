@@ -1,31 +1,13 @@
-//! Paths relative to the Tauri crate. Preserve `CARGO_MANIFEST_DIR/..` relationships.
+//! Worker spawn sentinels/args. Both workers are native now: the host re-executes
+//! `current_exe` with `--ocr-worker` / `--translation-worker` (see `app::run`).
+//! The `*_SENTINEL` strings are internal spawn keys (existing `Worker.script`
+//! identity for restart), not files.
 
-use std::path::PathBuf;
-
-/// `ocr_worker.rs` sentinel: native OCR worker re-executes `current_exe --ocr-worker`.
-/// No `workers/ocr_worker.rs` file is required.
+/// Native OCR worker sentinel: re-execute `current_exe --ocr-worker`.
 pub const OCR_WORKER_SENTINEL: &str = "ocr_worker.rs";
 /// CLI arg for native OCR worker mode in `captr_lib::run`.
 pub const OCR_WORKER_ARG: &str = "--ocr-worker";
-/// Python translation worker script name in `CARGO_MANIFEST_DIR/../workers`.
-pub const TRANSLATION_WORKER_SCRIPT: &str = "translation_worker.py";
-
-/// Repository root: `CARGO_MANIFEST_DIR/..`. Keep `workers/` and `scripts/` there.
-pub fn repo_root() -> PathBuf {
-	std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
-}
-
-/// `CARGO_MANIFEST_DIR/../workers`. Do not move `workers/`.
-pub fn workers_dir() -> PathBuf {
-	repo_root().join("workers")
-}
-
-/// `CARGO_MANIFEST_DIR/../scripts`.
-pub fn scripts_dir() -> PathBuf {
-	repo_root().join("scripts")
-}
-
-/// Argos package installer: `CARGO_MANIFEST_DIR/../scripts/install_argos_package.py`.
-pub fn install_argos_package_script() -> PathBuf {
-	scripts_dir().join("install_argos_package.py")
-}
+/// Native translation worker sentinel: re-execute `current_exe --translation-worker`.
+pub const TRANSLATION_WORKER_SENTINEL: &str = "translation_worker.rs";
+/// CLI arg for native translation worker mode in `captr_lib::run`.
+pub const TRANSLATION_WORKER_ARG: &str = "--translation-worker";
