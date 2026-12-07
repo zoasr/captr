@@ -84,6 +84,20 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 		"starting",
 		"Starting translation worker",
 	);
+	// Packaged builds bundle OCR models as resources; seed the writable model
+	// cache from them before the OCR worker spawns (no-op in dev/unbundled).
+	let resource_models = app
+		.handle()
+		.path()
+		.resource_dir()
+		.ok()
+		.map(|dir| dir.join("models/ocr"));
+	if let Some(bundled) = ocr::models::find_bundled_models(resource_models) {
+		let copied = ocr::models::seed_bundled_models(&bundled);
+		if copied > 0 {
+			eprintln!("[captr] seeded {copied} bundled OCR model files into the model cache");
+		}
+	}
 	let workers = Workers {
 		ocr: spawn_worker(paths::OCR_WORKER_SENTINEL, &handle, &status, true)?,
 		translation: spawn_worker(paths::TRANSLATION_WORKER_SENTINEL, &handle, &status, false)?,

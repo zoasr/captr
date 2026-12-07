@@ -9,4 +9,8 @@ __pycache__/
 !.env.example
 src-tauri/target/
 src-tauri/gen/
+# Packaging build inputs/outputs (fetched by scripts/fetch_ocr_models.py + build-release.ps1)
+src-tauri/resources/models/
+src-tauri/resources/onnxruntime*.dll
+release-artifacts/
 *.log
