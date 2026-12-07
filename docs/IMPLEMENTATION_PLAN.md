@@ -113,11 +113,11 @@ Record:
 - [x] Add a dedicated transparent, always-on-top overlay window
 - [ ] Implement click-through mode and an explicit interaction toggle
 - [ ] Map monitor-local physical-pixel polygons to desktop coordinates correctly
-- [ ] Add a global shortcut to capture/select a region
+- [x] Add a global shortcut to capture/select a region (default `Ctrl+Shift+T`, rebindable in the options panel; Rust registers via `tauri-plugin-global-shortcut` and emits `capture-shortcut` to the toolbar)
 - [ ] Add monitor selection and multi-monitor coordinate handling
 - [ ] Preserve text readability with configurable background, padding, and font scaling
 
-The toolbar and overlay windows are live. The overlay is click-through after a translation; an explicit interaction toggle, global shortcut, and multi-monitor handling are still open.
+The toolbar and overlay windows are live. The overlay is click-through after a translation; an explicit interaction toggle and multi-monitor handling are still open.
 
 ### M6 — Offline model and package management
 - [ ] Store model metadata (engine, model version, supported languages, format, checksum, license)

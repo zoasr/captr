@@ -82,7 +82,7 @@ Each worker runs as one persistent process and accepts newline-delimited JSON re
 
 ## Known limitations in Sprint 1
 
-- System tray is implemented (Open / Quit); global shortcut is not implemented yet.
+- System tray is implemented (Open / Quit). The capture shortcut (default `Ctrl+Shift+T`) is global and rebindable in the options panel.
 - Primary monitor only; no monitor picker or multi-monitor union coordinate space.
 - OCR source language is selected manually. The UI exposes the initial PaddleOCR language families; several Latin-script languages share PaddleOCR's Latin recognition model.
 - PaddleOCR models are downloaded on first OCR initialization unless already cached. Pre-download/cache models before using the app offline.
