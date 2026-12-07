@@ -91,7 +91,22 @@ Invoke-Step 'Stage ONNX Runtime DLLs' {
         if ($found) { $srcDir = $found.Directory.FullName }
     }
     if (-not $srcDir) {
-        throw "ONNX Runtime DLLs not found. Run a cargo build first to populate the ort-sys cache, or set CAPTR_ORT_DLL to the lib dir."
+        # Cold cache (e.g. CI): download the exact ort-sys prebuilt tarball.
+        # URL+hash mirror ort-sys 2.0.0-rc.9 dist.txt (cu12 feature set, ONNX Runtime 1.20.0).
+        $tgzUrl = 'https://parcel.pyke.io/v2/delivery/ortrs/packages/msort-binary/1.20.0/ortrs_dylib_cu12-v1.20.0-x86_64-pc-windows-msvc.tgz'
+        $tgzHash = '066B955521FD8C7CDFFD29630F3612FD13AF25FD0DB013AE4C66E1D8E67E5618'
+        $work = Join-Path $env:TEMP 'captr-ort-download'
+        New-Item -ItemType Directory -Force $work | Out-Null
+        $tgz = Join-Path $work 'ort.tgz'
+        Write-Host "downloading ONNX Runtime prebuilt: $tgzUrl"
+        Invoke-WebRequest -Uri $tgzUrl -OutFile $tgz
+        $actual = (Get-FileHash $tgz -Algorithm SHA256).Hash
+        if ($actual -ne $tgzHash) { throw "ONNX Runtime tarball hash mismatch: got $actual" }
+        tar -xzf $tgz -C $work
+        if ($LASTEXITCODE -ne 0) { throw 'tar extraction of ONNX Runtime tarball failed' }
+        $found = Get-ChildItem $work -Recurse -Filter onnxruntime.dll | Select-Object -First 1
+        if (-not $found) { throw 'onnxruntime.dll not found in downloaded tarball' }
+        $srcDir = $found.Directory.FullName
     }
     foreach ($dll in $dlls) {
         Copy-Item (Join-Path $srcDir $dll) 'src-tauri\resources' -Force
