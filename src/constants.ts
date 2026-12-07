@@ -18,6 +18,9 @@ export const LANGUAGES = [
   ["tr", "Turkish"],
 ] as const;
 
+/** Default capture shortcut. Keep in sync with `DEFAULT_CAPTURE_SHORTCUT` in `src-tauri/src/types.rs`. */
+export const DEFAULT_SHORTCUT = "ctrl+shift+KeyT";
+
 export const DEFAULT_TRANSLATION_CONFIG: TranslationConfig = {
   provider: "local",
   endpoint: "https://api.openai.com/v1",

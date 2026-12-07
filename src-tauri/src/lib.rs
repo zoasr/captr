@@ -38,7 +38,7 @@ pub use workers::{Worker, Workers};
 ///
 /// `std::env::args().any(|a| a=="--ocr-worker")` → `ocr::run_worker`, return. Otherwise
 /// `app::run`: manage `SessionState`,`ImageState`,`LiveState`,`StatusState`, spawn
-/// `Workers`, tray + close-to-hide, `tauri::generate_handler![…]` 12 commands,
+/// `Workers`, tray + close-to-hide, `tauri::generate_handler![…]` 14 commands,
 /// `tauri::generate_context!()`, `.expect("error while running Captr")`.
 /// `Workers::shutdown` on tray quit. Keep command names + JSON stable.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

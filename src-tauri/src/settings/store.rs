@@ -4,7 +4,7 @@
 //! is loaded/saved through `settings::keychain`. Missing/invalid files and empty
 //! provider/endpoint/model fall back to defaults.
 
-use crate::types::{AppSettings, TranslationConfig};
+use crate::types::{AppSettings, TranslationConfig, DEFAULT_CAPTURE_SHORTCUT};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
@@ -46,6 +46,10 @@ pub struct StoredSettings {
 	pub dock: Option<String>,
 	/// Non-secret translation config; `None` uses defaults.
 	pub translation_config: Option<StoredTranslationConfig>,
+	/// Capture shortcut accelerator; `None` (older files) means the default,
+	/// `Some("")` means the user disabled it.
+	#[serde(default)]
+	pub shortcut: Option<String>,
 }
 
 impl Default for StoredSettings {
@@ -61,6 +65,7 @@ impl Default for StoredSettings {
 				endpoint: defaults.endpoint,
 				model: defaults.model,
 			}),
+			shortcut: Some(DEFAULT_CAPTURE_SHORTCUT.to_owned()),
 		}
 	}
 }
@@ -78,6 +83,7 @@ impl From<&AppSettings> for StoredSettings {
 				endpoint: settings.translation_config.endpoint.clone(),
 				model: settings.translation_config.model.clone(),
 			}),
+			shortcut: Some(settings.shortcut.clone()),
 		}
 	}
 }
@@ -116,5 +122,12 @@ mod tests {
 		)
 		.unwrap();
 		assert_eq!(old.dock, None);
+		// Older files have no shortcut key: `None` resolves to the default on load.
+		assert_eq!(old.shortcut, None);
+		let mut settings = AppSettings::default();
+		settings.shortcut = "ctrl+alt+KeyC".to_owned();
+		let json = serde_json::to_string(&StoredSettings::from(&settings)).unwrap();
+		let stored: StoredSettings = serde_json::from_str(&json).unwrap();
+		assert_eq!(stored.shortcut.as_deref(), Some("ctrl+alt+KeyC"));
 	}
 }

@@ -48,6 +48,9 @@ impl Default for TranslationConfig {
 	}
 }
 
+/// Default capture accelerator (`global-hotkey` string format; see `set_capture_shortcut`).
+pub const DEFAULT_CAPTURE_SHORTCUT: &str = "ctrl+shift+KeyT";
+
 /// User-facing application settings.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,6 +66,10 @@ pub struct AppSettings {
 	pub dock: String,
 	/// Translation provider settings, including keychain-loaded `apiKey`.
 	pub translation_config: TranslationConfig,
+	/// Global capture shortcut accelerator; empty disables it. Older settings
+	/// files without the field resolve to `DEFAULT_CAPTURE_SHORTCUT` on load.
+	#[serde(default)]
+	pub shortcut: String,
 }
 
 impl Default for AppSettings {
@@ -73,6 +80,7 @@ impl Default for AppSettings {
 			live_mode: true,
 			dock: "none".to_owned(),
 			translation_config: TranslationConfig::default(),
+			shortcut: DEFAULT_CAPTURE_SHORTCUT.to_owned(),
 		}
 	}
 }

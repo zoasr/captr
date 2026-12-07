@@ -4,9 +4,12 @@ use crate::commands;
 use crate::ocr;
 use crate::state::{set_status, ImageState, LiveState, SessionState, StatusState};
 use crate::window;
+use crate::settings::{settings_path, StoredSettings};
+use crate::types::DEFAULT_CAPTURE_SHORTCUT;
 use crate::workers::paths;
 use crate::workers::{spawn_worker, Workers};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 /// Run native OCR worker if `--ocr-worker`; else build/run Tauri app.
 ///
@@ -21,6 +24,18 @@ pub fn run() {
 		return;
 	}
 	tauri::Builder::default()
+		// Global capture shortcut: the toolbar owns the actual capture flow
+		// (languages/config live in its React state), so the handler only
+		// forwards the press as an event.
+		.plugin(
+			tauri_plugin_global_shortcut::Builder::new()
+				.with_handler(|app, _shortcut, event| {
+					if event.state == ShortcutState::Pressed {
+						let _ = app.emit_to("main", "capture-shortcut", ());
+					}
+				})
+				.build(),
+		)
 		.setup(setup)
 		.invoke_handler(tauri::generate_handler![
 			commands::selection::start_selection,
@@ -34,7 +49,9 @@ pub fn run() {
 			commands::packages::install_translation_package,
 			commands::packages::list_translation_packages,
 			commands::settings::load_settings,
-			commands::settings::save_settings
+			commands::settings::save_settings,
+			commands::settings::set_capture_shortcut,
+			commands::open_url::open_external_url
 		])
 		.run(tauri::generate_context!())
 		.expect("error while running Captr");
@@ -68,6 +85,21 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 		translation: spawn_worker(paths::TRANSLATION_WORKER_SCRIPT, &handle, &status, false)?,
 	};
 	app.manage(workers.clone());
+	// Register the persisted capture shortcut (default on older files, none
+	// when explicitly disabled with ""). Failure (taken by another app) is
+	// silent here; the Options panel surfaces it when the user re-sets one.
+	// ponytail: no startup status surfacing for a taken default combo.
+	let stored_shortcut = settings_path(app.handle())
+		.ok()
+		.and_then(|path| std::fs::read_to_string(path).ok())
+		.and_then(|text| serde_json::from_str::<StoredSettings>(&text).ok())
+		.and_then(|stored| stored.shortcut)
+		.unwrap_or_else(|| DEFAULT_CAPTURE_SHORTCUT.to_owned());
+	if !stored_shortcut.is_empty() {
+		if let Ok(parsed) = stored_shortcut.parse::<Shortcut>() {
+			let _ = app.handle().global_shortcut().register(parsed);
+		}
+	}
 	window::install_tray(app)?;
 	window::hide_on_close(app);
 	// Defensive: on Linux GTK may not have applied the creation-time hint yet.

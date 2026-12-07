@@ -3,8 +3,9 @@
 use crate::settings::{
 	load_api_key, save_api_key, settings_path, StoredSettings, StoredTranslationConfig,
 };
-use crate::types::{AppSettings, TranslationConfig};
+use crate::types::{AppSettings, TranslationConfig, DEFAULT_CAPTURE_SHORTCUT};
 use tauri::AppHandle;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 /// `load_settings`: read `app_config_dir/settings.json` + keychain `apiKey`.
 ///
@@ -35,6 +36,11 @@ pub fn load_settings(app: AppHandle) -> Result<AppSettings, String> {
 		target_language: stored.target_language,
 		live_mode: stored.live_mode,
 		dock,
+		// Missing field (older file) means the default; `Some("")` keeps the
+		// user's explicit disable.
+		shortcut: stored
+			.shortcut
+			.unwrap_or_else(|| DEFAULT_CAPTURE_SHORTCUT.to_owned()),
 		translation_config: TranslationConfig {
 			api_key: load_api_key(&provider),
 			provider,
@@ -72,4 +78,59 @@ pub fn save_settings(app: AppHandle, settings: AppSettings) -> Result<(), String
 		&settings.translation_config.provider,
 		&settings.translation_config.api_key,
 	)
+}
+
+/// `set_capture_shortcut`: replace the registered global capture shortcut.
+///
+/// Empty string unregisters all (disabled). Parses first so invalid input
+/// keeps the current registration; returns the canonical accelerator string
+/// the frontend persists via `save_settings`. On `Pressed` the plugin handler
+/// in `app.rs` emits `capture-shortcut` to the toolbar window.
+#[tauri::command]
+pub fn set_capture_shortcut(app: AppHandle, shortcut: String) -> Result<String, String> {
+	let shortcut = shortcut.trim();
+	let parsed = if shortcut.is_empty() {
+		None
+	} else {
+		Some(
+			shortcut
+				.parse::<Shortcut>()
+				.map_err(|e| format!("Invalid shortcut \"{shortcut}\": {e}"))?,
+		)
+	};
+	let global = app.global_shortcut();
+	global
+		.unregister_all()
+		.map_err(|e| e.to_string())?;
+	match parsed {
+		None => Ok(String::new()),
+		Some(parsed) => {
+			global
+				.register(parsed)
+				.map_err(|e| format!("Could not register shortcut (already in use?): {e}"))?;
+			Ok(parsed.into_string())
+		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// The stored/default format (and the recorder's output, built from
+	/// `KeyboardEvent.code`) must parse, and the canonical string must
+	/// re-parse so the frontend can persist it verbatim.
+	#[test]
+	fn shortcut_strings_parse_and_round_trip() {
+		for input in [
+			DEFAULT_CAPTURE_SHORTCUT,
+			"ctrl+alt+KeyC",
+			"alt+F9",
+			"super+shift+Digit1",
+		] {
+			let parsed: Shortcut = input.parse().expect(input);
+			let canonical = parsed.into_string();
+			canonical.parse::<Shortcut>().expect(&canonical);
+		}
+	}
 }
