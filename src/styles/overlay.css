@@ -21,9 +21,9 @@
 }
 .selection {
   position: absolute;
-  border: 2px solid #60a5fa;
-  background: #3b82f622;
-  box-shadow: inset 0 0 0 1px #10121666, 0 0 0 1.5px #101216aa, 0 0 0 9999px #0006;
+  border: 2px solid var(--select-edge);
+  background: var(--select-fill);
+  box-shadow: inset 0 0 0 1px var(--halo-soft), 0 0 0 1.5px var(--halo), 0 0 0 9999px var(--scrim);
   pointer-events: none;
 }
 /* Committed region in the selection stage: react-rnd moves/resizes this box. */
@@ -47,24 +47,24 @@
   height: 28px;
   padding: 0 12px;
   border-radius: 9999px;
-  border: 1px solid #ffffff24;
-  background: #1a1a1a;
-  box-shadow: 0 8px 22px -8px rgb(0 0 0 / 0.8);
-  color: #fff;
+  border: 1px solid var(--block-edge-strong);
+  background: var(--block-fill-solid);
+  box-shadow: 0 8px 22px -8px var(--shadow-strong);
+  color: var(--block-ink);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   pointer-events: auto;
 }
 .selection-action.confirm {
-  background: #2563eb;
-  border-color: #60a5fa66;
+  background: var(--select-confirm);
+  border-color: var(--select-edge-soft);
 }
 .selection-action:hover {
   filter: brightness(1.18);
 }
 .selection-action:focus-visible {
-  outline: 2px solid #93c5fd;
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .overlay-region {
@@ -76,11 +76,11 @@
 /* The capture region's outline, drawn whenever a region is translating or waiting on
    OCR. Blue reads on documents and UI; the dark halo keeps it visible on white. */
 .region-frame {
-  border: 1.5px solid #93c5fd;
+  border: 1.5px solid var(--focus-ring);
   border-radius: 4px;
   box-shadow:
-    0 0 0 1px #101216aa,
-    inset 0 0 0 1px #10121655;
+    0 0 0 1px var(--halo),
+    inset 0 0 0 1px var(--halo-faint);
 }
 .region-clip {
   position: absolute;
@@ -111,7 +111,7 @@
   gap: 3px;
   /* The card hugs its text; JS centers it in the source box (--box-h). */
   padding: 0.35em 0.5em;
-  color: #fff;
+  color: var(--block-ink);
   font-size: clamp(12px, calc(var(--box-h) * 0.7), 40px);
   font-weight: 500;
   line-height: 1.25;
@@ -122,7 +122,7 @@
     calc(var(--i, 0) * 35ms) both;
 }
 
-.translation-chip > :not(.goo-surface) {
+.translation-chip > :not(.block-surface) {
   position: relative;
   z-index: 1;
 }
@@ -137,7 +137,6 @@
   color: var(--panel-accent);
   font-size: 9px;
   font-weight: 600;
-  letter-spacing: 0.04em;
   animation: card-header-enter 280ms var(--card-spring-easing, ease-out) both;
 }
 
@@ -145,8 +144,6 @@
   color: color-mix(in oklch, var(--panel-accent) 75%, white);
   font-size: 8px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
 .gloss-text {
@@ -201,10 +198,12 @@
   gap: 8px;
   height: 40px;
   padding: 0 16px;
-  border: 1px solid #ffffff14;
-  border-radius: 16px;
-  background: #1a1a1a;
-  box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.8);
+  border: 1px solid var(--block-edge);
+  border-radius: var(--block-radius);
+  background: var(--block-fill);
+  backdrop-filter: var(--block-backdrop);
+  -webkit-backdrop-filter: var(--block-backdrop);
+  box-shadow: 0 10px 30px -12px var(--shadow-strong);
   color: var(--panel-accent);
   font-size: 12px;
   font-weight: 500;

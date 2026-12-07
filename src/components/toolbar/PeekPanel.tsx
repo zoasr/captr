@@ -14,10 +14,10 @@ type Props = {
 
 /** Flush corners on the screen edge; only the inward corners are rounded. */
 const FLUSH_RADIUS: Partial<Record<Dock, string>> = {
-  right: "12px 0 0 12px",
-  left: "0 12px 12px 0",
-  top: "0 0 12px 12px",
-  bottom: "12px 12px 0 0",
+  right: "6px 0 0 6px",
+  left: "0 6px 6px 0",
+  top: "0 0 6px 6px",
+  bottom: "6px 6px 0 0",
 };
 
 /** Inward-pointing chevron per dock edge. */

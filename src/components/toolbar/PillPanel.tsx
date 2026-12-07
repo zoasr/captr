@@ -1,10 +1,17 @@
 import { motion, useReducedMotion } from "motion/react";
+import { MousePointerClick, Radio } from "lucide-react";
 import { spring } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
 import { ArrowIcon, ClearIcon, CropIcon, DownloadIcon, ExpandIcon, GripIcon } from "@/components/ui/Icons";
-import { GooSurface } from "@/components/ui/GooSurface";
-import { LanguageSelect } from "@/components/ui/LanguageSelect";
+import { BlockSurface } from "@/components/ui/BlockSurface";
+import { LanguageSelect, type LanguageOptionState } from "@/components/ui/LanguageSelect";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SpringButton } from "@/components/ui/SpringButton";
+
+const MODES = [
+  { value: "live", label: "Live", short: "Live", hint: "Re-translate region continuously", color: "var(--state-info)", Icon: Radio },
+  { value: "once", label: "One-shot", short: "Once", hint: "Translate selected area once", color: "var(--color-island-faint)", Icon: MousePointerClick },
+] as const;
 
 type Props = {
   source: string;
@@ -23,6 +30,9 @@ type Props = {
   onPrimary: () => void;
   onClear: () => void;
   onExpand: () => void;
+  onDropdownOpenChange?: (open: boolean) => void;
+  getSourceState?: (code: string) => LanguageOptionState;
+  getTargetState?: (code: string) => LanguageOptionState;
 };
 
 export function PillPanel({
@@ -42,6 +52,9 @@ export function PillPanel({
   onPrimary,
   onClear,
   onExpand,
+  onDropdownOpenChange,
+  getSourceState,
+  getTargetState,
 }: Props) {
   const reduce = useReducedMotion();
   return (
@@ -52,9 +65,9 @@ export function PillPanel({
       transition={reduce ? { duration: 0.08 } : spring}
       data-tauri-drag-region="deep"
       title="Drag to move"
-      className="island-surface goo-backed absolute inset-0 flex cursor-grab touch-none items-center gap-1 px-2 active:cursor-grabbing"
+      className="island-surface block-backed absolute inset-x-0 top-0 flex h-12 cursor-grab touch-none items-center gap-1 px-2 active:cursor-grabbing"
     >
-      <GooSurface headerHeight={48} />
+      <BlockSurface />
       <div className="relative flex min-w-0 flex-1 items-center gap-0.5">
         <span
           aria-label="Drag to move"
@@ -68,6 +81,9 @@ export function PillPanel({
           value={source}
           onChange={onSourceChange}
           className="max-w-[66px]"
+          compact
+          stateFor={getSourceState}
+          onOpenChange={onDropdownOpenChange}
         />
         <span className="shrink-0 text-island-faint">
           <ArrowIcon size={12} />
@@ -78,16 +94,50 @@ export function PillPanel({
           onChange={onTargetChange}
           placeholder="Select…"
           className="max-w-[66px]"
+          compact
+          stateFor={getTargetState}
+          onOpenChange={onDropdownOpenChange}
         />
-        <select
-          aria-label="Mode"
+        <Select
+          items={MODES}
           value={liveMode ? "live" : "once"}
-          onChange={(e) => onLiveModeChange(e.target.value === "live")}
-          className="h-7 w-[52px] shrink-0 rounded-[8px] border border-white/10 bg-black/25 px-1 text-[10px] text-island-ink outline-none focus:border-brand/60"
+          onValueChange={(value) => onLiveModeChange(value === "live")}
+          onOpenChange={onDropdownOpenChange}
         >
-          <option value="live">Live</option>
-          <option value="once">One-shot</option>
-        </select>
+          <SelectTrigger
+            aria-label="Mode"
+            size="sm"
+            className="h-7 w-[60px] shrink-0 rounded-[8px] border-white/10 bg-black/25 px-1.5 text-[10px] text-island-ink focus-visible:border-brand/60 focus-visible:ring-2 focus-visible:ring-brand/25 dark:bg-black/25 [&>svg]:hidden"
+          >
+            <SelectValue>
+              {(value: string | null) => {
+                const mode = MODES.find((m) => m.value === value) ?? MODES[0];
+                const Icon = mode.Icon;
+                return (
+                  <>
+                    <Icon className="size-3 shrink-0" style={{ color: mode.color }} aria-hidden="true" />
+                    <span>{mode.short}</span>
+                  </>
+                );
+              }}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent
+            align="end"
+            alignItemWithTrigger={false}
+            className="w-max min-w-44 max-w-[calc(100vw-16px)] border border-white/10 bg-[var(--select-popup-fill)] text-island-ink shadow-lg backdrop-blur-xl [&_[data-slot=select-item]]:text-[11px]"
+          >
+            {MODES.map(({ value, label, hint, color, Icon }) => (
+              <SelectItem key={value} value={value} className="py-1.5">
+                <Icon className="size-3.5 shrink-0" style={{ color }} aria-hidden="true" />
+                <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                  <span className="truncate">{label}</span>
+                  <span className="truncate text-[9px] font-normal text-island-faint">{hint}</span>
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <SpringButton

@@ -35,6 +35,8 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   const [expanded, setExpanded] = useState(false);
   const expandedRef = useRef(false);
   const optionsRef = useRef(false);
+  const dropdownOpenRef = useRef(false);
+  const toastCountRef = useRef(0);
   const hoverRef = useRef(false);
   const collapsedRef = useRef(false);
   const dockRef = useRef<Dock>(initialDock);
@@ -76,6 +78,8 @@ export function useToolbarPanel(initialDock: Dock = "none") {
       expandedRef.current,
       peekRef.current,
       monitor ?? undefined,
+      dropdownOpenRef.current,
+      toastCountRef.current,
     );
     const fromSize = await win.innerSize();
     const fromPos = dockRef.current === "none" ? null : await win.outerPosition();
@@ -398,7 +402,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
       void applyPanel();
       return;
     }
-    if (!peekRef.current || optionsRef.current || expandedRef.current) return;
+    if (!peekRef.current || optionsRef.current || expandedRef.current || dropdownOpenRef.current || toastCountRef.current > 0) return;
     peekTimerRef.current = window.setTimeout(() => {
       // Re-check: options may have been opened while the timer was pending.
       if (optionsRef.current) return;
@@ -427,6 +431,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     }
     optionsRef.current = false;
     setOptionsOpen(false);
+    dropdownOpenRef.current = false;
     await applyPanel();
   }
 
@@ -438,9 +443,24 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     setPeekOpen(false);
     optionsRef.current = false;
     setOptionsOpen(false);
+    dropdownOpenRef.current = false;
     expandedRef.current = false;
     setExpanded(false);
     await applyPanel();
+  }
+
+  // Grow/shrink the window around an open Select popup (see DROPDOWN_EXTRA_HEIGHT).
+  function setDropdownOpen(open: boolean) {
+    if (dropdownOpenRef.current === open) return;
+    dropdownOpenRef.current = open;
+    void applyPanel();
+  }
+
+  // Grow/shrink the window for the separate status-toast stack below the panel.
+  function setToastCount(count: number) {
+    if (toastCountRef.current === count) return;
+    toastCountRef.current = count;
+    void applyPanel();
   }
 
   async function toggleOptions() {
@@ -493,6 +513,8 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     peekOpen,
     optionsOpen,
     expanded,
+    setDropdownOpen,
+    setToastCount,
     setHover,
     holdPointer,
     setPeek,

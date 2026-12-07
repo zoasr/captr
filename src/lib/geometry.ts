@@ -9,7 +9,7 @@ export type Geometry = {
 export const DEFAULT_DOCK: Dock = "right";
 /** 98px control card + 2px gap + 38px status slip + 6px breathing room. */
 export const FULL: Shape = { width: 340, height: 144 };
-export const FULL_OPTIONS: Shape = { width: 340, height: 430 };
+export const FULL_OPTIONS: Shape = { width: 340, height: 472 };
 export const PILL: Shape = { width: 300, height: 48 };
 /** Resting dock: a short tab parked flush on a screen edge at any monitor size. */
 export const RAIL_THICKNESS = 44;
@@ -18,6 +18,15 @@ export const RAIL_MARGIN = 24;
 export const MOTION_MS = 140;
 export const PEEK_LEAVE_MS = 120;
 export const EDGE_SNAP = 12;
+
+/** Extra window height while a Base UI Select popup is open, so the portal
+ *  popup gets its natural height instead of being clipped/scrolled by the
+ *  small FULL/PILL window. Sized for the tallest popup (14 language rows);
+ *  the options window only needs room for the 8 provider rows. */
+export const DROPDOWN_EXTRA_HEIGHT = 600;
+export const OPTIONS_DROPDOWN_EXTRA_HEIGHT = 180;
+/** Window height reserved per visible status toast, below the panel. */
+export const TOAST_EXTRA_HEIGHT = 68;
 
 /** A docked panel rests as a screen-edge rail, reveals a card on hover, and
  *  pins that card open when expanded. */
@@ -28,11 +37,17 @@ export function shapeFor(
   expanded = false,
   peek = false,
   monitor?: Geometry,
+  dropdownOpen = false,
+  toastCount = 0,
 ): Shape {
-  if (optionsOpen) return FULL_OPTIONS;
+  const grow = (shape: Shape, extra = DROPDOWN_EXTRA_HEIGHT): Shape => {
+    const add = (dropdownOpen ? extra : 0) + toastCount * TOAST_EXTRA_HEIGHT;
+    return add ? { ...shape, height: shape.height + add } : shape;
+  };
+  if (optionsOpen) return grow(FULL_OPTIONS, OPTIONS_DROPDOWN_EXTRA_HEIGHT);
   if (dock !== "none") {
-    if (expanded) return collapsed ? PILL : FULL;
-    if (peek) return FULL;
+    if (expanded) return grow(collapsed ? PILL : FULL);
+    if (peek) return grow(FULL);
     const vertical = dock === "left" || dock === "right";
     if (!monitor) return vertical ? { width: 40, height: TAB_LENGTH } : { width: TAB_LENGTH, height: 40 };
     const scale = monitor.scaleFactor || 1;
@@ -43,7 +58,7 @@ export function shapeFor(
     const thickness = Math.max(32, Math.min(RAIL_THICKNESS, Math.round(short * 0.045)));
     return vertical ? { width: thickness, height: length } : { width: length, height: thickness };
   }
-  return collapsed ? PILL : FULL;
+  return grow(collapsed ? PILL : FULL);
 }
 
 /** Rail or card: both sit flush against the chosen edge and run along it. */

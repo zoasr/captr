@@ -1,6 +1,7 @@
 import { useEffect, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { Rnd } from "react-rnd";
 import { Check, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { percentStyle } from "../../lib/overlay";
 import type { Rect } from "../../types";
 
@@ -152,14 +153,14 @@ export function SelectionStage({
           style={actionsStyle(selection, stageW, stageH)}
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <button type="button" className="selection-action confirm" onClick={onConfirm} aria-label="Confirm region">
+          <Button type="button" variant="ghost" size="sm" className="selection-action confirm" onClick={onConfirm} aria-label="Confirm region">
             <Check size={14} aria-hidden="true" />
             Confirm
-          </button>
-          <button type="button" className="selection-action cancel" onClick={onCancelAdjust} aria-label="Cancel adjustment">
+          </Button>
+          <Button type="button" variant="ghost" size="sm" className="selection-action cancel" onClick={onCancelAdjust} aria-label="Cancel adjustment">
             <X size={14} aria-hidden="true" />
             Cancel
-          </button>
+          </Button>
         </div>
       )}
     </div>

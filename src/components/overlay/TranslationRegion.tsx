@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
-import { GooSurface } from "@/components/ui/GooSurface";
+import { BlockSurface } from "@/components/ui/BlockSurface";
 import { percentStyle, type Chip } from "../../lib/overlay";
 import type { Rect } from "../../types";
 
@@ -95,7 +95,7 @@ export function TranslationRegion({
               } as CSSProperties
             }
           >
-            <GooSurface headerHeight={26} />
+            <BlockSurface />
             {/*<span className="gloss-status">
               <span className="status-tick size-1.5 rounded-full" />
               {statusLabel}

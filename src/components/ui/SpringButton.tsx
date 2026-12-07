@@ -1,11 +1,14 @@
+import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import type { VariantProps } from "class-variance-authority";
-import { motion, type HTMLMotionProps } from "motion/react";
+import { motion, type MotionProps } from "motion/react";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "./button";
 
-type SpringButtonProps = HTMLMotionProps<"button"> & VariantProps<typeof buttonVariants>;
+type SpringButtonProps = ButtonPrimitive.Props &
+  VariantProps<typeof buttonVariants> &
+  Pick<MotionProps, "whileTap" | "transition">;
 
-/** Shadcn Button variants with a springy press response. */
+/** Shadcn/Base UI Button with a springy press response (Motion via `render`). */
 export function SpringButton({
   className,
   variant,
@@ -15,10 +18,10 @@ export function SpringButton({
   ...props
 }: SpringButtonProps) {
   return (
-    <motion.button
+    <ButtonPrimitive
+      data-slot="button"
       className={cn(buttonVariants({ variant, size }), className)}
-      whileTap={whileTap}
-      transition={transition}
+      render={<motion.button whileTap={whileTap} transition={transition} />}
       {...props}
     />
   );

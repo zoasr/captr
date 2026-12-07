@@ -43,6 +43,8 @@ export type AppSettings = {
   liveMode: boolean;
   dock: Dock;
   translationConfig: TranslationConfig;
+  /** Global capture shortcut accelerator (global-hotkey format); "" = disabled. */
+  shortcut: string;
 };
 
 export type OverlaySession = {

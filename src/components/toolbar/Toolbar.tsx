@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { DEFAULT_TRANSLATION_CONFIG } from "../../constants";
+import { DEFAULT_SHORTCUT, DEFAULT_TRANSLATION_CONFIG } from "../../constants";
 import { useWorkerStatus } from "../../hooks/useWorkerStatus";
-import type { Dock } from "../../lib/geometry";
+import type { LanguageOptionState } from "@/components/ui/LanguageSelect";
+import { PILL, type Dock } from "../../lib/geometry";
 import type { AppSettings, InstalledPackage, OverlaySession, Rect, TranslationConfig } from "../../types";
 import { FullPanel } from "./FullPanel";
 import { OptionsPanel } from "./OptionsPanel";
@@ -12,6 +13,7 @@ import { PeekPanel } from "./PeekPanel";
 import { PillPanel } from "./PillPanel";
 import { PrimaryPanel } from "./PrimaryPanel";
 import { StatusPanel } from "./StatusPanel";
+import { StatusToasts } from "./StatusToasts";
 import { useToolbarPanel } from "./useToolbarPanel";
 
 export function Toolbar() {
@@ -19,6 +21,8 @@ export function Toolbar() {
   const [source, setSource] = useState("en");
   const [target, setTarget] = useState("");
   const [ready, setReady] = useState(false);
+  /** Online provider reachability from the latest `prepare` probe. */
+  const [serviceState, setServiceState] = useState<"checking" | "ready" | "unavailable" | "idle">("idle");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -31,6 +35,10 @@ export function Toolbar() {
   const [installBusy, setInstallBusy] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [savedDock, setSavedDock] = useState<Dock>("none");
+  const [shortcut, setShortcut] = useState(DEFAULT_SHORTCUT);
+  // Latest capture handler for the once-registered global-shortcut listener;
+  // reassigned every render below so it never reads stale React state.
+  const captureRef = useRef(() => {});
 
   const {
     collapsed,
@@ -39,6 +47,8 @@ export function Toolbar() {
     peekOpen,
     optionsOpen,
     expanded,
+    setDropdownOpen,
+    setToastCount,
     setHover,
     holdPointer,
     setPeek,
@@ -61,6 +71,7 @@ export function Toolbar() {
         setSource(saved.sourceLanguage || "en");
         setTarget(saved.targetLanguage);
         setLiveMode(saved.liveMode);
+        setShortcut(saved.shortcut ?? DEFAULT_SHORTCUT);
         setSavedDock(saved.dock);
         setTranslationConfig({ ...DEFAULT_TRANSLATION_CONFIG, ...saved.translationConfig });
       })
@@ -82,11 +93,12 @@ export function Toolbar() {
         liveMode,
         dock,
         translationConfig,
+        shortcut,
       };
       void invoke("save_settings", { settings }).catch((e) => setError(String(e)));
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [source, target, liveMode, dock, translationConfig, settingsLoaded]);
+  }, [source, target, liveMode, dock, translationConfig, shortcut, settingsLoaded]);
 
   useEffect(() => {
     invoke<InstalledPackage[]>("list_translation_packages")
@@ -140,6 +152,9 @@ export function Toolbar() {
         void refreshRegion();
       }),
       listen<string>("live-error", ({ payload }) => setError(payload)),
+      // Global shortcut press (Rust emits this): route through the ref so the
+      // handler always sees current language/ready/busy state.
+      listen("capture-shortcut", () => captureRef.current()),
     ]).then((fns) => {
       unlisteners = fns;
     });
@@ -156,18 +171,37 @@ export function Toolbar() {
     let cancelled = false;
     setReady(false);
     setError("");
+    const online = translationConfig.provider !== "local";
+    setServiceState(online && target ? "checking" : "idle");
     if (!target) return;
-    invoke("prepare", { sourceLanguage: source, targetLanguage: target, translationConfig })
-      .then(() => {
-        if (!cancelled) setReady(true);
-      })
-      .catch((e) => {
-        if (!cancelled) setError(String(e));
-      });
+    // Online prepare probes the endpoint, so debounce it while the user is
+    // still typing an endpoint/key; local warm-up starts immediately.
+    const timer = window.setTimeout(
+      () => {
+        invoke("prepare", { sourceLanguage: source, targetLanguage: target, translationConfig })
+          .then(() => {
+            if (cancelled) return;
+            setReady(true);
+            setServiceState(online ? "ready" : "idle");
+          })
+          .catch((e) => {
+            if (cancelled) return;
+            setError(String(e));
+            setServiceState(online ? "unavailable" : "idle");
+          });
+      },
+      online ? 800 : 0,
+    );
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [source, target, translationConfig]);
+
+  // Reserve window space below the panel for the separate toast stack.
+  useEffect(() => {
+    setToastCount((error ? 1 : 0) + (notice ? 1 : 0));
+  }, [error, notice, setToastCount]);
 
   async function selectArea(initialRect?: Rect | null) {
     setBusy(true);
@@ -199,6 +233,13 @@ export function Toolbar() {
       return;
     }
     await selectArea(session.rect);
+  }
+
+  /** Register the new accelerator in Rust first; only persist (via the save
+   *  effect) once registration succeeded, so state never claims a dead combo. */
+  async function updateShortcut(next: string) {
+    const normalized = await invoke<string>("set_capture_shortcut", { shortcut: next });
+    setShortcut(normalized);
   }
 
   async function clear() {
@@ -248,7 +289,11 @@ export function Toolbar() {
             ? live
               ? "New region"
               : "Select area"
-            : "Loading models…";
+            : serviceState === "checking"
+              ? "Checking service…"
+              : serviceState === "unavailable"
+                ? "Service unavailable"
+                : "Loading models…";
   const primaryDisabled = busy || installBusy || (!ready && !needsLocalInstall);
   const primaryAction = () => void (needsLocalInstall ? installPackage() : selectArea());
   const clearLabel = live ? "Stop live" : "Clear";
@@ -265,9 +310,33 @@ export function Toolbar() {
             ? "ready"
             : "warming";
 
+  // Global shortcut mirrors the primary button's gating (models ready, no
+  // install pending); capture itself reuses `selectArea` unchanged.
+  captureRef.current = () => {
+    if (busy || installBusy || !ready || needsLocalInstall) return;
+    void selectArea();
+  };
+
+  // Language availability in the current context: with a local provider a
+  // language is only usable when an Argos package covering it is installed;
+  // the target side additionally requires the exact source→target pair.
+  const languageOptionState = (code: string, side: "source" | "target"): LanguageOptionState => {
+    if (code === (side === "source" ? target : source)) return "same";
+    if (translationConfig.provider !== "local" || !packagesLoaded) return "neutral";
+    const usable =
+      side === "source"
+        ? installed.some((pkg) => pkg.sourceLanguage === code)
+        : installed.some((pkg) => pkg.sourceLanguage === source && pkg.targetLanguage === code);
+    return usable ? "ready" : "install";
+  };
+  const getSourceState = (code: string) => languageOptionState(code, "source");
+  const getTargetState = (code: string) => languageOptionState(code, "target");
+
   const shared = {
     source,
     target,
+    getSourceState,
+    getTargetState,
     onSourceChange: setSource,
     onTargetChange: setTarget,
     liveMode,
@@ -282,6 +351,7 @@ export function Toolbar() {
     onPrimary: primaryAction,
     onResize: () => void resizeRegion(),
     onClear: () => void clear(),
+    onDropdownOpenChange: setDropdownOpen,
   };
 
   return (
@@ -289,9 +359,9 @@ export function Toolbar() {
       className="relative h-full w-full select-none"
       data-status={panelStatus}
       onPointerDownCapture={(event) => {
-        // Native selects open an OS popup that can swallow pointerup; treating
-        // that as a held drag blocks peek for the whole 5s failsafe window.
-        if ((event.target as HTMLElement).closest("select, input, textarea")) return;
+        // Select triggers/inputs open a popup that can swallow pointerup;
+        // treating that as a held drag blocks peek for the whole 5s failsafe.
+        if ((event.target as HTMLElement).closest("[data-slot='select-trigger'], input, textarea")) return;
         holdPointer();
       }}
       onPointerEnter={() => {
@@ -323,28 +393,24 @@ export function Toolbar() {
                   installed={installed}
                   installBusy={installBusy}
                   onInstall={() => void installPackage()}
+                  onShortcutChange={(next) => updateShortcut(next)}
+                  shortcut={shortcut}
+                  onDropdownOpenChange={setDropdownOpen}
+                  serviceState={serviceState}
                 />
               )}
             </AnimatePresence>
             <StatusPanel live={live} status={status} />
-            {!error && notice && (
-              <motion.div
-                initial={{ opacity: 0, y: 5 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="absolute bottom-10 left-2 z-20 w-max max-w-[calc(100%-16px)] rounded-[10px] border border-brand/30 bg-[#14243a]/95 px-2.5 py-1.5 text-[10px] text-[#d6e6ff] shadow-lg backdrop-blur-xl"
-              >
-                {notice}
-              </motion.div>
-            )}
-            {error && (
-              <motion.div
-                initial={{ opacity: 0, y: 5 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="absolute bottom-10 left-2 z-20 w-max max-w-[calc(100%-16px)] rounded-[10px] border border-danger/40 bg-[#451a1a]/95 px-2.5 py-1.5 text-[10px] text-[#fecaca] shadow-lg backdrop-blur-xl"
-              >
-                {error}
-              </motion.div>
-            )}
+            {/* Anchored to the panel's real bottom (below the hanging status
+                slip), not the window bottom, so shape/grow slack can't push
+                toasts away from the panel. */}
+            <StatusToasts
+              className="absolute inset-x-2 top-full mt-11"
+              error={error}
+              notice={notice}
+              onDismissError={() => setError("")}
+              onDismissNotice={() => setNotice("")}
+            />
           </FullPanel>
         )}
 
@@ -361,6 +427,17 @@ export function Toolbar() {
           />
         )}
       </AnimatePresence>
+
+      {showPill && (
+        <StatusToasts
+          className="absolute inset-x-2"
+          style={{ top: PILL.height + 6 }}
+          error={error}
+          notice={notice}
+          onDismissError={() => setError("")}
+          onDismissNotice={() => setNotice("")}
+        />
+      )}
 
       {dockPreview.length > 0 && (
         <div className="pointer-events-none absolute inset-0 z-30" aria-hidden="true">

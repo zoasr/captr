@@ -1,7 +1,7 @@
 import { motion, useReducedMotion } from "motion/react";
 import { spring } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
-import { GooSurface } from "@/components/ui/GooSurface";
+import { BlockSurface } from "@/components/ui/BlockSurface";
 import {
   ArrowIcon,
   ClearIcon,
@@ -12,7 +12,7 @@ import {
   GripIcon,
   ResizeIcon,
 } from "@/components/ui/Icons";
-import { LanguageSelect } from "@/components/ui/LanguageSelect";
+import { LanguageSelect, type LanguageOptionState } from "@/components/ui/LanguageSelect";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
@@ -36,6 +36,9 @@ type Props = {
   onClear: () => void;
   onCollapse: () => void;
   onToggleOptions: () => void;
+  onDropdownOpenChange?: (open: boolean) => void;
+  getSourceState?: (code: string) => LanguageOptionState;
+  getTargetState?: (code: string) => LanguageOptionState;
 };
 
 export function PrimaryPanel({
@@ -58,14 +61,17 @@ export function PrimaryPanel({
   onClear,
   onCollapse,
   onToggleOptions,
+  onDropdownOpenChange,
+  getSourceState,
+  getTargetState,
 }: Props) {
   const reduce = useReducedMotion();
   return (
     <div
       data-tauri-drag-region="deep"
-      className="island-surface goo-backed relative z-10 flex h-[98px] shrink-0 cursor-grab touch-none flex-col justify-center gap-2 px-3 py-2 active:cursor-grabbing"
+      className="island-surface block-backed relative z-10 flex h-[98px] shrink-0 cursor-grab touch-none flex-col justify-center gap-2 px-3 py-2 active:cursor-grabbing"
     >
-      <GooSurface headerHeight={40} />
+      <BlockSurface />
       <div className="relative flex h-7 items-center gap-1.5">
         <span
           title="Drag to move"
@@ -75,11 +81,11 @@ export function PrimaryPanel({
           <GripIcon />
         </span>
         <span className="status-tick h-4 w-0.5 shrink-0" aria-hidden="true" />
-        <LanguageSelect label="Source language" value={source} onChange={onSourceChange} />
+        <LanguageSelect label="Source language" value={source} onChange={onSourceChange} stateFor={getSourceState} onOpenChange={onDropdownOpenChange} />
         <span className="shrink-0 text-island-faint">
           <ArrowIcon />
         </span>
-        <LanguageSelect label="Target language" value={target} onChange={onTargetChange} placeholder="Select…" />
+        <LanguageSelect label="Target language" value={target} onChange={onTargetChange} placeholder="Select…" stateFor={getTargetState} onOpenChange={onDropdownOpenChange} />
         <Button
           variant="icon"
           size="icon"
@@ -148,6 +154,7 @@ export function PrimaryPanel({
             className="size-8"
             title="Resize region"
             aria-label="Resize region"
+            disabled={primaryDisabled}
             onClick={onResize}
           >
             <ResizeIcon />

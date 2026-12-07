@@ -2,27 +2,33 @@
   /* WebKit/GTK otherwise paint native selects and scrollbars light-on-dark,
      which made the language dropdowns nearly unreadable on Linux. */
   color-scheme: dark;
-  font-family:
+  --font-ui:
     "Noto Sans Variable", "Noto Sans JP Variable", "Noto Sans SC Variable", "Noto Sans TC Variable",
     "Noto Sans KR Variable", "Noto Sans Arabic Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-ui-ja: "Noto Sans JP Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-ui-zh: "Noto Sans SC Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-ui-zh-cht: "Noto Sans TC Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-ui-ko: "Noto Sans KR Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-ui-ar:
+    "Noto Sans Arabic Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-ui);
   color: #e8edf5;
   font-synthesis: none;
 }
 :lang(ja) {
-  font-family: "Noto Sans JP Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-ui-ja);
 }
 :lang(zh) {
-  font-family: "Noto Sans SC Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-ui-zh);
 }
 :lang(zh-cht) {
-  font-family: "Noto Sans TC Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-ui-zh-cht);
 }
 :lang(ko) {
-  font-family: "Noto Sans KR Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-ui-ko);
 }
 :lang(ar) {
-  font-family:
-    "Noto Sans Arabic Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-ui-ar);
 }
 * {
   box-sizing: border-box;
@@ -44,4 +50,23 @@ body {
 button,
 select {
   font: inherit;
+}
+/* Thin translucent scrollbars (select popups, panel overflow). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--block-ink) 20%, transparent) transparent;
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--block-ink) 20%, transparent);
+}
+*:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--block-ink) 38%, transparent);
 }

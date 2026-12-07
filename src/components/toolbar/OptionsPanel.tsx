@@ -1,14 +1,102 @@
+import { useState, type KeyboardEvent } from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { invoke } from "@tauri-apps/api/core";
+import { ExternalLink } from "lucide-react";
 import { DEFAULT_TRANSLATION_CONFIG } from "@/constants";
 import { spring } from "@/lib/motion";
 import type { InstalledPackage, TranslationConfig } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ChevronIcon } from "@/components/ui/Icons";
-import { GooSurface } from "@/components/ui/GooSurface";
+import { BlockSurface } from "@/components/ui/BlockSurface";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectColorDot, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "cn";
+
+type ProviderOption = {
+  value: TranslationConfig["provider"];
+  label: string;
+  hint: string;
+  badge: string;
+  badgeClass: string;
+  color: string;
+};
+
+const PROVIDER_GROUPS: { label: string; providers: ProviderOption[] }[] = [
+  {
+    label: "Local",
+    providers: [
+      { value: "local", label: "Local models", hint: "Offline · installed Argos packages", badge: "Offline", badgeClass: "border-emerald-300/30 text-emerald-200", color: "var(--state-success)" },
+    ],
+  },
+  {
+    label: "Completely free",
+    providers: [
+      { value: "libretranslate", label: "LibreTranslate", hint: "Public server or self-hosted", badge: "Optional key", badgeClass: "border-sky-300/30 text-sky-200", color: "var(--provider-libretranslate)" },
+      { value: "mymemory", label: "MyMemory", hint: "Free tier · email raises daily limit", badge: "Free", badgeClass: "border-emerald-300/30 text-emerald-200", color: "var(--state-warning)" },
+      { value: "google-gtx", label: "Google Translate (unofficial)", hint: "Unofficial endpoint · may break or be blocked", badge: "Unofficial", badgeClass: "border-amber-300/40 text-amber-200", color: "var(--state-error)" },
+      { value: "lingva", label: "Lingva", hint: "Public instances flaky · self-host best", badge: "Self-host", badgeClass: "border-violet-300/30 text-violet-200", color: "var(--color-brand-deep)" },
+    ],
+  },
+  {
+    label: "Paid",
+    providers: [
+      { value: "openai", label: "OpenAI-compatible", hint: "Any OpenAI-compatible endpoint", badge: "API key", badgeClass: "border-sky-300/30 text-sky-200", color: "var(--provider-openai)" },
+      { value: "google-cloud", label: "Google Cloud Translation", hint: "Google Cloud Translation API", badge: "API key", badgeClass: "border-sky-300/30 text-sky-200", color: "var(--provider-google-cloud)" },
+      { value: "deepl", label: "DeepL", hint: "DeepL API · free tier", badge: "API key", badgeClass: "border-sky-300/30 text-sky-200", color: "var(--provider-deepl)" },
+    ],
+  },
+];
+
+/** Where to get/register an API key, for providers that use one. Kept in sync with the Rust allowlist in `commands/open_url.rs`. */
+const PROVIDER_KEY_PAGES: Partial<Record<TranslationConfig["provider"], string>> = {
+  openai: "https://platform.openai.com/api-keys",
+  libretranslate: "https://portal.libretranslate.com",
+  "google-cloud": "https://console.cloud.google.com/apis/library/translate.googleapis.com",
+  deepl: "https://www.deepl.com/pro-api",
+};
+
+/** Human label for a stored accelerator (`ctrl+shift+KeyT` → `Ctrl+Shift+T`).
+ *  Case-insensitive because the Rust side returns its own canonical casing. */
+function formatShortcut(accelerator: string): string {
+  return accelerator
+    .split("+")
+    .map((part) => {
+      const p = part.trim().toLowerCase();
+      if (p === "ctrl" || p === "control") return "Ctrl";
+      if (p === "shift") return "Shift";
+      if (p === "alt") return "Alt";
+      if (p === "super" || p === "meta" || p === "command" || p === "cmd") return "Win";
+      if (p.startsWith("key")) return p.slice(3).toUpperCase();
+      if (p.startsWith("digit")) return p.slice(5);
+      if (p.startsWith("numpad")) return `Num${p.slice(6)}`;
+      if (p === "space") return "Space";
+      if (p.startsWith("arrow")) return p.slice(5).replace(/^./, (c) => c.toUpperCase());
+      if (/^f\d{1,2}$/.test(p)) return p.toUpperCase();
+      return part.trim();
+    })
+    .join("+");
+}
+
+async function openKeyPage(url: string) {
+  try {
+    await invoke("open_external_url", { url });
+  } catch {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+}
+
+const PROVIDERS = PROVIDER_GROUPS.flatMap((group) => group.providers);
+
+const PROVIDER_ENDPOINTS: Partial<Record<TranslationConfig["provider"], string>> = {
+  openai: DEFAULT_TRANSLATION_CONFIG.endpoint,
+  libretranslate: "https://libretranslate.com",
+  mymemory: "https://api.mymemory.translated.net",
+  "google-gtx": "https://translate.googleapis.com",
+  "google-cloud": "https://translation.googleapis.com",
+  deepl: "https://api-free.deepl.com",
+  lingva: "https://lingva.dialectapp.org",
+};
 
 type Props = {
   config: TranslationConfig;
@@ -18,6 +106,14 @@ type Props = {
   installed: InstalledPackage[];
   installBusy: boolean;
   onInstall: () => void;
+  /** Stored capture accelerator (`ctrl+shift+KeyT`); "" = disabled. */
+  shortcut: string;
+  /** Register + persist a new accelerator; rejects when registration fails. */
+  onShortcutChange: (shortcut: string) => Promise<void>;
+  /** Lets the toolbar grow its window so the popup gets its natural height. */
+  onDropdownOpenChange?: (open: boolean) => void;
+  /** Live reachability of the selected online provider, from the prepare probe. */
+  serviceState?: "checking" | "ready" | "unavailable" | "idle";
 };
 
 export function OptionsPanel({
@@ -28,69 +124,216 @@ export function OptionsPanel({
   installed,
   installBusy,
   onInstall,
+  shortcut,
+  onShortcutChange,
+  onDropdownOpenChange,
+  serviceState,
 }: Props) {
   const reduce = useReducedMotion();
+  const [recording, setRecording] = useState(false);
+  const [shortcutError, setShortcutError] = useState("");
+
+  async function applyShortcut(next: string) {
+    setShortcutError("");
+    try {
+      await onShortcutChange(next);
+    } catch (e) {
+      setShortcutError(String(e));
+    }
+  }
+
+  // Recorder: the focused input captures the next combo as a
+  // `global-hotkey` accelerator built from `KeyboardEvent.code`
+  // (`KeyT`, `Digit1`, `F9`, …), which is exactly the format Rust parses.
+  function onShortcutKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (!recording) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setRecording(false);
+      setShortcutError("");
+      return;
+    }
+    if (e.key === "Backspace" || e.key === "Delete") {
+      e.preventDefault();
+      setRecording(false);
+      void applyShortcut("");
+      return;
+    }
+    // Pure modifier press: keep waiting for the main key.
+    if (/^(Control|Shift|Alt|Meta)(Left|Right)$/.test(e.code)) return;
+    e.preventDefault();
+    if (!e.code) return;
+    const mods = [
+      e.ctrlKey ? "ctrl" : null,
+      e.altKey ? "alt" : null,
+      e.shiftKey ? "shift" : null,
+      e.metaKey ? "super" : null,
+    ].filter(Boolean);
+    const isFKey = /^F([1-9]|1[0-2])$/.test(e.code);
+    // A bare letter would hijack typing system-wide; require Ctrl/Alt/Win,
+    // or a bare F-key.
+    if (!isFKey && !mods.some((m) => m !== "shift")) {
+      setShortcutError("Pick Ctrl/Alt/Win + a key, or a bare F-key.");
+      return;
+    }
+    setRecording(false);
+    void applyShortcut([...mods, e.code].join("+"));
+  }
+  const needsApiKey =
+    config.provider === "openai" ||
+    config.provider === "libretranslate" ||
+    config.provider === "google-cloud" ||
+    config.provider === "deepl";
+  const isMyMemory = config.provider === "mymemory";
+  const keyPageUrl = PROVIDER_KEY_PAGES[config.provider];
   return (
     <motion.div
       initial={{ opacity: 0, y: -8, filter: "blur(5px)" }}
       animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
       exit={{ opacity: 0, y: -6, filter: "blur(4px)" }}
       transition={reduce ? { duration: 0.08 } : spring}
-      className="island-surface goo-backed absolute inset-x-0 top-0 bottom-0 z-10 overflow-clip p-3"
+      className="island-surface block-backed absolute inset-x-0 top-0 bottom-0 z-10 overflow-clip p-3"
     >
-      <GooSurface headerHeight={28} />
+      <BlockSurface />
       <div className="relative flex flex-col gap-2">
-        <Label className="gap-2">
-          <span className="w-[92px] shrink-0 text-[10px] uppercase tracking-wide text-island-faint">
+        <div className="flex items-center gap-2">
+          <span className="w-[92px] shrink-0 text-[10px] text-island-faint">
             Provider
           </span>
-          <div className="relative min-w-0 flex-1">
-            <select
-              value={config.provider}
-              onChange={(e) => {
-                const provider = e.target.value as TranslationConfig["provider"];
-                onConfigChange({
-                  provider,
-                  endpoint:
-                    provider === "libretranslate"
-                      ? "https://translate.argosopentech.com"
-                      : provider === "openai"
-                        ? DEFAULT_TRANSLATION_CONFIG.endpoint
-                        : config.endpoint,
-                });
-              }}
-              className="h-7 w-full appearance-none rounded-[8px] border border-[#3a4658] bg-[#070b12] px-2 pr-6 text-[11px] text-island-ink outline-none focus:border-brand/60 focus:ring-2 focus:ring-brand/25"
+          <Select
+            items={PROVIDERS}
+            value={config.provider}
+            onOpenChange={onDropdownOpenChange}
+            onValueChange={(provider) => {
+              if (!provider) return;
+              onConfigChange({
+                provider,
+                endpoint: PROVIDER_ENDPOINTS[provider] ?? config.endpoint,
+              });
+            }}
+          >
+            <SelectTrigger
+              aria-label="Provider"
+              size="sm"
+              className="h-7 min-w-0 flex-1 rounded-[8px] border-[var(--select-trigger-edge)] bg-[var(--select-trigger-fill)] px-2 text-[11px] text-island-ink focus-visible:border-brand/60 focus-visible:ring-2 focus-visible:ring-brand/25 dark:bg-[var(--select-trigger-fill)]"
             >
-              <option value="local">Local models</option>
-              <option value="openai">OpenAI-compatible</option>
-              <option value="libretranslate">LibreTranslate</option>
-            </select>
-            <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-island-faint">
-              <ChevronIcon />
-            </span>
-          </div>
-        </Label>
+              <SelectValue>
+                {(value: string | null) => {
+                  const provider = PROVIDERS.find((p) => p.value === value);
+                  if (!provider) return null;
+                  return (
+                    <>
+                      <SelectColorDot color={provider.color} />
+                      <span className="min-w-0 flex-1 truncate text-left">{provider.label}</span>
+                    </>
+                  );
+                }}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent
+              align="start"
+              alignItemWithTrigger={false}
+              className="w-max min-w-56 max-w-[calc(100vw-16px)] border border-white/10 bg-[var(--select-popup-fill)] text-island-ink shadow-lg backdrop-blur-xl [&_[data-slot=select-item]]:text-[11px]"
+            >
+              {PROVIDER_GROUPS.map((group) => (
+                <SelectGroup key={group.label}>
+                  <SelectLabel className="text-[9px] text-island-faint">{group.label}</SelectLabel>
+                  {group.providers.map((provider) => {
+                    // The selected online provider reports its live probe result
+                    // instead of its static badge (local keeps "Offline").
+                    const liveBadge =
+                      provider.value === config.provider && serviceState && serviceState !== "idle"
+                        ? {
+                            checking: { text: "Checking…", cls: "border-white/15 text-island-muted" },
+                            ready: { text: "Online", cls: "border-emerald-300/30 text-emerald-200" },
+                            unavailable: { text: "Unavailable", cls: "border-rose-300/40 text-rose-200" },
+                          }[serviceState]
+                        : null;
+                    return (
+                      <SelectItem key={provider.value} value={provider.value} className="py-1.5 pr-10">
+                        <SelectColorDot color={provider.color} />
+                        <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                          <span className="truncate">{provider.label}</span>
+                          <span className="truncate text-[9px] font-normal text-island-faint">{provider.hint}</span>
+                        </span>
+                        <span className={cn("shrink-0 rounded-full border px-1.5 py-px text-[8px] font-medium", liveBadge?.cls ?? provider.badgeClass)}>
+                          {liveBadge?.text ?? provider.badge}
+                        </span>
+                      </SelectItem>
+                    );
+                  })}
+                </SelectGroup>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="w-[92px] shrink-0 text-[10px] text-island-faint">
+            Shortcut
+          </span>
+          <Input
+            type="text"
+            readOnly
+            aria-label="Capture shortcut"
+            value={
+              recording
+                ? "Press a combo… (Esc to cancel)"
+                : shortcut
+                  ? formatShortcut(shortcut)
+                  : "None — click to set"
+            }
+            onFocus={() => setRecording(true)}
+            onBlur={() => setRecording(false)}
+            onKeyDown={onShortcutKeyDown}
+            className={cn("flex-1", {
+              "border-brand/60 ring-2 ring-brand/25": recording,
+            })}
+          />
+          {shortcut && !recording && (
+            <Button
+              variant="link"
+              size="xs"
+              className="h-auto shrink-0 p-0 text-[10px]"
+              onClick={() => void applyShortcut("")}
+            >
+              Clear
+            </Button>
+          )}
+        </div>
+        <p
+          className={cn("pl-[100px] text-[9px]", {
+            "text-rose-300": shortcutError,
+            "text-island-faint": !shortcutError,
+          })}
+        >
+          {shortcutError ||
+            "Starts capture from anywhere. Click the field, then press a combo; Backspace clears."}
+        </p>
 
         {config.provider !== "local" && (
           <>
             <Label>
-              <span className="w-[92px] shrink-0 text-[10px] uppercase tracking-wide text-island-faint">
+              <span className="w-[92px] shrink-0 text-[10px] text-island-faint">
                 Endpoint
               </span>
               <Input
                 type="text"
                 value={config.endpoint}
-                placeholder={
-                  config.provider === "openai"
-                    ? "https://api.openai.com/v1"
-                    : "https://translate.argosopentech.com"
-                }
+                placeholder={PROVIDER_ENDPOINTS[config.provider]}
                 onChange={(e) => onConfigChange({ endpoint: e.target.value })}
               />
             </Label>
+            {(config.provider === "google-gtx" || config.provider === "lingva") && (
+              <p className="pl-[100px] text-[9px] text-island-faint">
+                {config.provider === "google-gtx"
+                  ? "Unofficial Google endpoint — may break or be blocked."
+                  : "Public instances are often down; self-hosted instance recommended."}
+              </p>
+            )}
             {config.provider === "openai" && (
               <Label>
-                <span className="w-[92px] shrink-0 text-[10px] uppercase tracking-wide text-island-faint">
+                <span className="w-[92px] shrink-0 text-[10px] text-island-faint">
                   Model
                 </span>
                 <Input
@@ -101,21 +344,44 @@ export function OptionsPanel({
                 />
               </Label>
             )}
-            <Label>
-              <span className="w-[92px] shrink-0 text-[10px] uppercase tracking-wide text-island-faint">
-                API key
-              </span>
-              <Input
-                type="password"
-                value={config.apiKey}
-                placeholder="Optional for public servers"
-                autoComplete="off"
-                onChange={(e) => onConfigChange({ apiKey: e.target.value })}
-              />
-            </Label>
-            <p className="pl-[100px] text-[9px] text-island-faint">
-              Stored in the system keychain, never in settings.json.
-            </p>
+            {(needsApiKey || isMyMemory) && (
+              <>
+                <Label>
+                  <span className="w-[92px] shrink-0 text-[10px] text-island-faint">
+                    {isMyMemory ? "Email" : "API key"}
+                  </span>
+                  <Input
+                    type={isMyMemory ? "email" : "password"}
+                    value={config.apiKey}
+                    placeholder={
+                      isMyMemory
+                        ? "Optional — 50k chars/day with email (5k without)"
+                        : config.provider === "libretranslate"
+                          ? "Optional for public servers"
+                          : "Required"
+                    }
+                    autoComplete="off"
+                    onChange={(e) => onConfigChange({ apiKey: e.target.value })}
+                  />
+                </Label>
+                <p className="pl-[100px] text-[9px] text-island-faint">
+                  Stored in the system keychain, never in settings.json.
+                </p>
+                {keyPageUrl && (
+                  <p className="pl-[100px]">
+                    <Button
+                      variant="link"
+                      size="xs"
+                      className="h-auto p-0 text-[10px]"
+                      onClick={() => void openKeyPage(keyPageUrl)}
+                    >
+                      <ExternalLink className="size-3" aria-hidden="true" />
+                      Get an API key
+                    </Button>
+                  </p>
+                )}
+              </>
+            )}
           </>
         )}
 
@@ -135,7 +401,7 @@ export function OptionsPanel({
               {installBusy ? "Installing…" : `Install ${source} → ${target || "target"}`}
             </Button>
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-[9px] tracking-wide text-island-faint uppercase">
+              <span className="text-[9px] text-island-faint">
                 Installed
               </span>
               {installed.length === 0 ? (

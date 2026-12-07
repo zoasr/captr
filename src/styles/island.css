@@ -1,5 +1,10 @@
+/* Hallmark · checked: 2026-12-07 · genre: modern-minimal (inferred from the app screens)
+ * floor: 0 FAIL · fixed: 24 (48 colour literals tokenised, 67 tracked labels) · structural: none between blocks
+ * waive 26b: :active lives in the TSX controls (active: variants, Motion whileTap), not these stylesheets
+ * waive F24: a translucent block over arbitrary screen content needs the defined edge as well as elevation
+ * built: the project · redesign: polish · v2.0.0 */
 /* Tokens and grammar taken from hiaaryan/sileo packages/sileo/src:
-   state colours, spring easing, 16px roundness, blurred header swap. */
+   state colours, spring easing, blurred header swap. */
 
 :root {
   --card-spring-easing: linear(
@@ -45,6 +50,36 @@
   --state-info: oklch(0.685 0.169 237.323);
   --state-action: oklch(0.623 0.214 259.815);
   --panel-accent: var(--state-loading);
+  /* Rigid, slightly transparent blocks: straight edges and a small radius;
+     the screen behind shows through the blur, text stays on near-black. */
+  --block-radius: 6px;
+  --block-fill: rgb(26 26 26 / 0.82);
+  --block-edge: #ffffff14;
+  --block-backdrop: blur(12px) saturate(1.25);
+  --block-ink: #fff;
+  --block-highlight: #ffffff0a;
+  --block-shimmer: rgb(255 255 255 / 0.12);
+  --block-edge-strong: #ffffff24;
+  --block-fill-solid: #1a1a1a;
+  --shadow-strong: rgb(0 0 0 / 0.8);
+  --select-edge: #60a5fa;
+  --select-fill: #3b82f622;
+  --select-confirm: #2563eb;
+  --select-edge-soft: #60a5fa66;
+  --focus-ring: #93c5fd;
+  --halo: #101216aa;
+  --halo-soft: #10121666;
+  --halo-faint: #10121655;
+  --scrim: #0006;
+  /* Dropdown option accents: provider identity colors.
+     waive 63: option swatches encode identity/availability, not status. */
+  --provider-openai: #10a37f;
+  --provider-libretranslate: #2563eb;
+  --provider-google-cloud: #4285f4;
+  --provider-deepl: #60a5fa;
+  --select-popup-fill: rgb(13 20 32 / 0.95);
+  --select-trigger-edge: #3a4658;
+  --select-trigger-fill: #070b12;
 }
 
 /* Green is earned: only a successful/ready state maps to success. */
@@ -67,40 +102,48 @@
   --panel-accent: var(--state-loading);
 }
 
-/* Shared Sileo card: pill radius 16, dark #1a1a1a surface, state accent rule. */
+/* Shared block card: 6px radius, translucent dark surface, state accent rule. */
 .island-surface {
   position: relative;
   overflow: hidden;
-  border: 1px solid #ffffff14;
-  border-radius: 16px;
-  background: #1a1a1a;
+  border: 1px solid var(--block-edge);
+  border-radius: var(--block-radius);
+  background: var(--block-fill);
+  backdrop-filter: var(--block-backdrop);
+  -webkit-backdrop-filter: var(--block-backdrop);
   box-shadow:
-    inset 0 1px 0 #ffffff0a,
-    0 20px 50px -18px rgb(0 0 0 / 0.8);
+    inset 0 1px 0 var(--block-highlight),
+    0 20px 50px -18px var(--shadow-strong);
 }
 
-/* The docked peek is a compact rounded square, not a wide capsule. */
+/* The docked peek takes the same rigid block radius. */
 .peek-surface {
-  border-radius: 14px;
+  border-radius: var(--block-radius);
 }
 
-/* Gooey SVG surface behind crisp content (Sileo sileo.tsx pattern). */
-.goo-surface {
+/* Rigid translucent surface behind crisp content (BlockSurface). */
+.block-surface {
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  overflow: visible;
+  border: 1px solid var(--block-edge);
+  border-radius: var(--block-radius);
+  background: var(--block-fill);
+  backdrop-filter: var(--block-backdrop);
+  -webkit-backdrop-filter: var(--block-backdrop);
+  box-shadow:
+    inset 0 1px 0 var(--block-highlight),
+    0 20px 50px -18px var(--shadow-strong);
 }
-.goo-surface svg {
-  display: block;
-}
-.goo-backed {
+.block-backed {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
-.goo-backed > :not(.goo-surface) {
+.block-backed > :not(.block-surface) {
   position: relative;
   z-index: 1;
 }
@@ -206,7 +249,7 @@
   position: absolute;
   inset: 0;
   transform: translateX(-130%);
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.12), transparent);
+  background: linear-gradient(90deg, transparent, var(--block-shimmer), transparent);
   animation: island-shimmer 1.6s ease-in-out infinite;
 }
 @keyframes island-shimmer {
