@@ -92,4 +92,29 @@ The next engineering step is to validate this baseline locally, then introduce a
 
 ## Licensing note
 
-Review PaddleOCR, PaddlePaddle, Argos Translate, language-package, XCap, and model licenses before distributing the application or model weights.
+Captr is licensed under the Apache License 2.0 (see `LICENSE`). Third-party
+components and their licenses are inventoried in
+`src-tauri/resources/licenses/THIRD-PARTY-NOTICES.md`, shipped with the app.
+
+## Code signing policy
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
+Captr releases are built by the GitHub Actions workflow in this repository
+(`.github/workflows/release.yml`) from source at the tagged commit. Each
+release signing request is manually approved before signing.
+
+Team roles (solo maintainer):
+- Author: [zoasr](https://github.com/zoasr)
+- Reviewer: [zoasr](https://github.com/zoasr)
+- Approver: [zoasr](https://github.com/zoasr)
+
+Privacy: this program will not transfer any information to other networked
+systems unless specifically requested by the user. Network activity is limited
+to: downloading Argos language packages when the user installs one from
+Translation options; contacting the updater endpoint to check for releases;
+and — only when the user selects a cloud translation provider in settings —
+sending the recognized screen text to that provider (OpenAI, LibreTranslate,
+MyMemory, Google Translate / Google Cloud Translation, DeepL, or Lingva)
+under that provider's own privacy policy. Everything else (capture, OCR,
+offline Argos translation) runs locally with no network transfer.

@@ -16,6 +16,8 @@ jobs:
     # secrets.* is not usable directly in step `if:` expressions; bridge via env.
     env:
       HAS_PFX: ${{ secrets.WINDOWS_PFX_BASE64 != '' }}
+      HAS_SIGNPATH: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -74,21 +76,53 @@ jobs:
 
       - name: Build release artifacts
         shell: pwsh
-        env:
-          # Empty when the secret is unset -> script skips updater artifacts.
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
-          if ($env:SIGNING_THUMBPRINT) {
+          # Thumbprint (Authenticode-in-build) only when SignPath is not active;
+          # SignPath signing happens after the build on the finished artifacts.
+          if ($env:SIGNING_THUMBPRINT -and $env:HAS_SIGNPATH -ne 'true') {
             ./scripts/build-release.ps1 -SigningThumbprint $env:SIGNING_THUMBPRINT
           } else {
             ./scripts/build-release.ps1
           }
 
-      - uses: actions/upload-artifact@v4
+      - id: upload-artifacts
+        uses: actions/upload-artifact@v4
         with:
           name: captr-windows-artifacts
           path: release-artifacts/*
           if-no-files-found: error
+
+      # Free Authenticode signing via SignPath Foundation (docs/SIGNING.md).
+      # Requires manual approval in the SignPath portal within the wait window.
+      - name: Sign artifacts with SignPath
+        if: env.HAS_SIGNPATH == 'true'
+        uses: signpath/github-action-submit-signing-request@v1.1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-artifacts.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: "1800"
+          output-artifact-directory: ${{ github.workspace }}/signed-artifacts
+
+      - name: Use signed artifacts and refresh updater signature
+        if: env.HAS_SIGNPATH == 'true'
+        shell: pwsh
+        run: |
+          Copy-Item signed-artifacts/* release-artifacts/ -Recurse -Force
+          # SignPath re-signed the setup exe, so the build-time updater .sig no
+          # longer matches its bytes: re-sign with minisign and patch latest.json.
+          $exe = Get-ChildItem release-artifacts/*-setup.exe | Select-Object -First 1
+          pnpm tauri signer sign $exe.FullName
+          $lj = Get-ChildItem release-artifacts/latest.json -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($lj) {
+            $j = Get-Content $lj.FullName -Raw | ConvertFrom-Json
+            $j.platforms.'windows-x86_64'.signature = (Get-Content "$($exe.FullName).sig" -Raw).Trim()
+            $j | ConvertTo-Json -Depth 5 | Set-Content $lj.FullName -Encoding utf8
+            Write-Host 'refreshed latest.json signature for SignPath-signed exe'
+          }
 
       - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/')

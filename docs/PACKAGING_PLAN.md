@@ -232,11 +232,13 @@ Native Rust translation worker (`src-tauri/src/translation_worker/`) replacing t
 
 ## Phase 6/7 result (2026-12-07)
 
-- **dnnl+mkl adopted** (Phase 1 tuning item, spike-verified): batched translation
-  0.69 s/5 sentences vs ruy 2.38 s (Python warm ~0.4 s). App ct2rs features are now
-  `sentencepiece+dnnl+mkl`; release script stages `VCOMP140.DLL` (OpenMP runtime,
-  new dep) beside the exe and auto-fetches `nuget.exe` when missing (MKL prebuild).
-  oneDNN MIT vendored; Intel MKL terms noted in `THIRD-PARTY-NOTICES.md`.
+- **dnnl adopted, MKL dropped** (Phase 1 tuning item): dnnl+mkl spike-verified at
+  0.69 s/5 sentences batched vs ruy 2.38 s (Python warm ~0.4 s). App ct2rs features
+  switched to `sentencepiece+dnnl` only (MKL is proprietary — incompatible with
+  SignPath Foundation's OSS-only components rule; see `docs/SIGNING.md`).
+  dnnl-only is **not yet spike-verified** (build was interrupted by user request);
+  release script stages `VCOMP140.DLL` (OpenMP runtime) beside the exe.
+  oneDNN MIT vendored in `THIRD-PARTY-NOTICES.md`.
 - **Phase 6 (clean-machine simulation, local):** worker passes with a system-only
   PATH (no python/node/cargo/cmake); silent NSIS install → seeded launch →
   same-version reinstall preserves `settings.json` + downloaded Argos packs →

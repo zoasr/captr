@@ -55,19 +55,6 @@ if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
     }
 }
 
-# ct2rs `mkl` feature downloads Intel MKL via NuGet at build time (intel-onemkl-prebuild
-# shells out to nuget.exe). CI runners include it; dev machines may not — fetch standalone.
-if (-not (Get-Command nuget -ErrorAction SilentlyContinue)) {
-    $nugetBin = Join-Path $env:TEMP 'captr-bin'
-    New-Item -ItemType Directory -Force $nugetBin | Out-Null
-    $nugetExe = Join-Path $nugetBin 'nuget.exe'
-    if (-not (Test-Path $nugetExe)) {
-        Write-Host 'nuget not on PATH; downloading standalone nuget.exe'
-        Invoke-WebRequest -Uri 'https://dist.nuget.org/win-x86-commandline/latest/nuget.exe' -OutFile $nugetExe
-    }
-    $env:PATH = "$nugetBin;$env:PATH"
-}
-
 # Low-RAM machines OOM in captr_lib release codegen (single huge rustc/LLVM process
 # plus parallel jobs). Cap cargo parallelism when free RAM is tight; CI (16 GB) unaffected.
 if (-not $env:CARGO_BUILD_JOBS) {
