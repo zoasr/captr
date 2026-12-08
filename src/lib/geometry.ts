@@ -9,14 +9,18 @@ export type Geometry = {
 export const DEFAULT_DOCK: Dock = "right";
 /** 98px control card + 2px gap + 38px status slip + 6px breathing room. */
 export const FULL: Shape = { width: 340, height: 144 };
-export const FULL_OPTIONS: Shape = { width: 340, height: 472 };
-export const PILL: Shape = { width: 300, height: 48 };
+/** Tallest options form (online provider + hint line) measures ~344px;
+ *  360 leaves margin without ~180px of dead card below short forms. */
+export const FULL_OPTIONS: Shape = { width: 340, height: 360 };
+export const PILL: Shape = { width: 332, height: 48 };
 /** Resting dock: a short tab parked flush on a screen edge at any monitor size. */
 export const RAIL_THICKNESS = 44;
 export const TAB_LENGTH = 120;
 export const RAIL_MARGIN = 24;
 export const MOTION_MS = 140;
-export const PEEK_LEAVE_MS = 120;
+/** Grace before a docked peek retracts; must exceed MOTION_MS so the
+ *  resize animation isn't fought by a retract/reveal cycle. */
+export const PEEK_LEAVE_MS = 200;
 export const EDGE_SNAP = 12;
 
 /** Extra window height while a Base UI Select popup is open, so the portal
@@ -61,17 +65,28 @@ export function shapeFor(
   return grow(collapsed ? PILL : FULL);
 }
 
-/** Rail or card: both sit flush against the chosen edge and run along it. */
+/** Rail or card: both sit flush against the chosen edge and run along it.
+ *  `along` (physical px from the monitor origin, center-based) preserves
+ *  the drop point along the edge instead of always re-centering; omitted
+ *  centers. It is shape-independent, so peek↔rail resizes keep their spot. */
 export function dockPosition(
   dock: Dock,
   shape: Shape,
   monitor: Geometry,
+  along?: number,
 ): { x: number; y: number } {
   const width = Math.round(shape.width * monitor.scaleFactor);
   const height = Math.round(shape.height * monitor.scaleFactor);
   const { x, y } = monitor.position;
-  const centerX = x + Math.round((monitor.size.width - width) / 2);
-  const centerY = y + Math.round((monitor.size.height - height) / 2);
+  let centerX = x + Math.round((monitor.size.width - width) / 2);
+  let centerY = y + Math.round((monitor.size.height - height) / 2);
+  if (along !== undefined) {
+    // `along` is center-based, but centerX/centerY here are the window's
+    // top/left coordinates — convert, or the panel lands half a size past
+    // the drop point (down/right) on every resize.
+    if (dock === "left" || dock === "right") centerY = y + along - Math.round(height / 2);
+    else centerX = x + along - Math.round(width / 2);
+  }
   // Flush to the docked edge, always fully inside the monitor at any size.
   const clampX = (value: number) =>
     Math.min(Math.max(value, x), Math.max(x, x + monitor.size.width - width));
@@ -85,14 +100,6 @@ export function dockPosition(
 }
 
 export const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
-
-export function touchedEdge(
-  pos: { x: number; y: number },
-  size: { width: number; height: number },
-  monitor: Geometry,
-): Dock {
-  return nearEdges(pos, size, monitor)[0] ?? "none";
-}
 
 function edgesWithin(
   gaps: Record<Exclude<Dock, "none">, number>,

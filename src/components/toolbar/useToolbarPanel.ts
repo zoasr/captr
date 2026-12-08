@@ -17,7 +17,6 @@ import {
   PEEK_LEAVE_MS,
   pointNearEdges,
   shapeFor,
-  touchedEdge,
   type Dock,
 } from "../../lib/geometry";
 
@@ -33,6 +32,8 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   const [peekOpen, setPeekOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  /** Grip-drag in progress: panels visually collapse to a blob at the cursor. */
+  const [dragging, setDragging] = useState(false);
   const expandedRef = useRef(false);
   const optionsRef = useRef(false);
   const dropdownOpenRef = useRef(false);
@@ -62,6 +63,13 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   const dragBusyRef = useRef(false);
   const pointerHoldTimerRef = useRef<number | undefined>(undefined);
   const disposedRef = useRef(false);
+  // Along-edge drop point (physical px from monitor origin, center-based)
+  // preserved across peek/rail resizes; undefined = centered.
+  const dockAlongRef = useRef<number | undefined>(undefined);
+  // Last dragged window geometry (state, so the dock hint re-renders and
+  // tracks the landing spot along the edge while dragging).
+  const [dockPreviewPos, setDockPreviewPos] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const hintGeomRef = useRef<{ width: number; height: number; x: number; y: number } | null>(null);
 
   const applyPanel = useCallback(async () => {
     const generation = ++motionRef.current;
@@ -86,7 +94,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     const toWidth = Math.round(shape.width * scale);
     const toHeight = Math.round(shape.height * scale);
     const toPos = monitor && fromPos && dockRef.current !== "none"
-      ? dockPosition(dockRef.current, shape, monitor)
+      ? dockPosition(dockRef.current, shape, monitor, dockAlongRef.current)
       : null;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       void win.setSize(new PhysicalSize(toWidth, toHeight));
@@ -148,6 +156,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
           win.outerPosition(),
         ]);
         if (!monitor) return;
+        setDockPreviewPos({ x: position.x, y: position.y, width: size.width, height: size.height });
         const edges = nearEdges(position, size, monitor, EDGE_SNAP * 2);
         if (clientPoint) {
           // Cursor screen-snapped: CSS offset within the moving window
@@ -173,7 +182,14 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   // mid-drag and bailed, leaving dock stale after the button comes up.
   const evaluateSnap = useCallback(async () => {
     if (disposedRef.current || pointerDownRef.current) return;
-    if (performance.now() < programmaticMoveRef.current) return;
+    const now = performance.now();
+    if (now < programmaticMoveRef.current) {
+      // A panel resize is mid-flight; retry just after it settles instead
+      // of dropping the snap (no further move may ever come to re-trigger).
+      window.clearTimeout(snapTimerRef.current);
+      snapTimerRef.current = window.setTimeout(() => void evaluateSnap(), programmaticMoveRef.current - now + 16);
+      return;
+    }
     setDockPreview([]);
     stopDragPoll();
     const win = getCurrentWindow();
@@ -183,15 +199,34 @@ export function useToolbarPanel(initialDock: Dock = "none") {
       win.outerPosition(),
     ]);
     if (!monitor) return;
-    const edge = touchedEdge(position, size, monitor);
-    if (edge === dockRef.current) return;
-    window.clearTimeout(peekTimerRef.current);
-    dockRef.current = edge;
-    setDock(edge);
-    peekRef.current = false;
-    setPeekOpen(false);
-    expandedRef.current = false;
-    setExpanded(false);
+    setDockPreviewPos(null);
+    // Commit at the preview threshold (not just flush): the preview
+    // promised a dock within EDGE_SNAP*2, and applyPanel animates the
+    // window the remaining gap flush to the edge.
+    const edge = (nearEdges(position, size, monitor, EDGE_SNAP * 2)[0] ?? "none") as Dock;
+    const vertical = edge === "left" || edge === "right";
+    const along =
+      edge === "none"
+        ? undefined
+        : Math.round(
+            (vertical
+              ? position.y + size.height / 2 - monitor.position.y
+              : position.x + size.width / 2 - monitor.position.x),
+          );
+    if (edge === dockRef.current) {
+      if (edge !== "none") dockAlongRef.current = along;
+      // Already flush on this edge: only the remembered drop point changed.
+      if (edge === "none" || nearEdges(position, size, monitor, 0).includes(edge)) return;
+    } else {
+      window.clearTimeout(peekTimerRef.current);
+      dockRef.current = edge;
+      setDock(edge);
+      dockAlongRef.current = along;
+      peekRef.current = false;
+      setPeekOpen(false);
+      expandedRef.current = false;
+      setExpanded(false);
+    }
     await applyPanel();
   }, [applyPanel]);
 
@@ -222,14 +257,19 @@ export function useToolbarPanel(initialDock: Dock = "none") {
         dragLastKeyRef.current = key;
         dragMovedRef.current = true;
         dragStableRef.current = 0;
+        setDockPreviewPos({ x: position.x, y: position.y, width: size.width, height: size.height });
         const edges = nearEdges(position, size, monitor, EDGE_SNAP * 2);
         setDockPreview((prev) => (prev.join() === edges.join() ? prev : edges));
       } else if (dragMovedRef.current) {
         dragStableRef.current += 1;
-        if (dragStableRef.current >= 5) {
-          // ~400ms still: the release was eaten by the native drag loop.
+        if (dragStableRef.current >= 5 && !hoverRef.current) {
+          // ~400ms still AND the pointer already left the window: the
+          // release was eaten by the native drag loop. (Stillness alone
+          // is just a pause-hold mid-drag — ending then pops the blob
+          // back and resizes under the user's cursor.)
           stopDragPoll();
           pointerDownRef.current = false;
+          setDragging(false);
           setDockPreview([]);
           void evaluateSnap();
         }
@@ -248,8 +288,9 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     dragPollRef.current = window.setInterval(() => void pollDragPosition(), 80);
   }
 
-  // Drive the fullscreen dock-hint window: neon tab outline at the flush
-  // landing position for the nearest previewed edge, hidden otherwise.
+  // Drive the fullscreen dock-hint window: neon tab outlines at the flush
+  // landing positions for every previewed edge (both, in a corner), at the
+  // dragged along-edge spot; hidden otherwise.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -257,39 +298,64 @@ export function useToolbarPanel(initialDock: Dock = "none") {
       const hintWin = await dockHintWinRef.current;
       if (!hintWin || cancelled) return;
       if (dockPreview.length === 0) {
+        hintGeomRef.current = null;
         await hintWin.hide().catch(() => {});
         return;
       }
       const monitor = await currentMonitor().catch(() => null);
       if (!monitor || cancelled) return;
-      const edge = dockPreview[0];
-      const shape = shapeFor(collapsedRef.current, edge, false, false, false, monitor);
-      const pos = dockPosition(edge, shape, monitor);
-      await Promise.all([
-        hintWin.setSize(new PhysicalSize(monitor.size.width, monitor.size.height)),
-        hintWin.setPosition(new PhysicalPosition(monitor.position.x, monitor.position.y)),
-      ]).catch(() => {});
-      if (cancelled) return;
-      await emitTo("dockhint", "dock-hint", {
-        edge,
-        x: (pos.x - monitor.position.x) / monitor.size.width,
-        y: (pos.y - monitor.position.y) / monitor.size.height,
-        w: (shape.width * monitor.scaleFactor) / monitor.size.width,
-        h: (shape.height * monitor.scaleFactor) / monitor.size.height,
-      }).catch(() => {});
+      const geom = {
+        width: monitor.size.width,
+        height: monitor.size.height,
+        x: monitor.position.x,
+        y: monitor.position.y,
+      };
+      const prevGeom = hintGeomRef.current;
+      if (!prevGeom || prevGeom.width !== geom.width || prevGeom.height !== geom.height || prevGeom.x !== geom.x || prevGeom.y !== geom.y) {
+        hintGeomRef.current = geom;
+        await Promise.all([
+          hintWin.setSize(new PhysicalSize(geom.width, geom.height)),
+          hintWin.setPosition(new PhysicalPosition(geom.x, geom.y)),
+        ]).catch(() => {});
+        if (cancelled) return;
+      }
+      const preview = dockPreviewPos;
+      const hints = dockPreview.map((edge) => {
+        const shape = shapeFor(collapsedRef.current, edge, false, false, false, monitor);
+        const vertical = edge === "left" || edge === "right";
+        const along = preview
+          ? Math.round(
+              vertical
+                ? preview.y + preview.height / 2 - monitor.position.y
+                : preview.x + preview.width / 2 - monitor.position.x,
+            )
+          : undefined;
+        const pos = dockPosition(edge, shape, monitor, along);
+        return {
+          edge,
+          x: (pos.x - monitor.position.x) / monitor.size.width,
+          y: (pos.y - monitor.position.y) / monitor.size.height,
+          w: (shape.width * monitor.scaleFactor) / monitor.size.width,
+          h: (shape.height * monitor.scaleFactor) / monitor.size.height,
+        };
+      });
+      await emitTo("dockhint", "dock-hint", hints).catch(() => {});
       if (!cancelled) await hintWin.show().catch(() => {});
     })();
     return () => {
       cancelled = true;
     };
-  }, [dockPreview]);
+  }, [dockPreview, dockPreviewPos]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     disposedRef.current = false;
     getCurrentWindow()
       .onMoved(() => {
-        window.clearTimeout(peekTimerRef.current);
+        // Deliberately no peekTimer clear here: a programmatic move inside
+        // the leave-grace window would cancel the retract forever (no new
+        // pointerleave fires while already outside) and stick the peek open.
+        // The timer re-checks pointerDown/options when it fires.
         if (pointerDownRef.current) {
           // Mid-drag: preview only; the real snap (resize) waits for release.
           void evaluateDockPreview();
@@ -349,6 +415,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     const release = () => {
       window.clearTimeout(pointerHoldTimerRef.current);
       pointerDownRef.current = false;
+      setDragging(false);
       stopDragPoll();
       setDockPreview([]);
       // A snap deferred past pointerup never re-runs on its own. Check again
@@ -381,11 +448,13 @@ export function useToolbarPanel(initialDock: Dock = "none") {
 
   function holdPointer() {
     pointerDownRef.current = true;
+    setDragging(true);
     startDragPoll();
     window.clearTimeout(pointerHoldTimerRef.current);
     // If the OS eats the release after a native drag, don't suppress snapping forever.
     pointerHoldTimerRef.current = window.setTimeout(() => {
       pointerDownRef.current = false;
+      setDragging(false);
       setDockPreview([]);
       window.clearTimeout(snapTimerRef.current);
       snapTimerRef.current = window.setTimeout(() => void evaluateSnap(), 0);
@@ -404,8 +473,9 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     }
     if (!peekRef.current || optionsRef.current || expandedRef.current || dropdownOpenRef.current || toastCountRef.current > 0) return;
     peekTimerRef.current = window.setTimeout(() => {
-      // Re-check: options may have been opened while the timer was pending.
-      if (optionsRef.current) return;
+      // Re-check: options may have been opened, or a drag may have started,
+      // while the timer was pending.
+      if (optionsRef.current || pointerDownRef.current) return;
       peekRef.current = false;
       setPeekOpen(false);
       void applyPanel();
@@ -513,6 +583,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     peekOpen,
     optionsOpen,
     expanded,
+    dragging,
     setDropdownOpen,
     setToastCount,
     setHover,
