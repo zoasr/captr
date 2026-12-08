@@ -6,5 +6,5 @@
  * (`.block-backed`, `.translation-chip`). Replaces the old SVG goo surface.
  */
 export function BlockSurface() {
-  return <div className="block-surface" aria-hidden="true" />;
+  return <div className="block-surface transition-opacity duration-200" aria-hidden="true" />;
 }

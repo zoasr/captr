@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { DEFAULT_SHORTCUT, DEFAULT_TRANSLATION_CONFIG } from "../../constants";
@@ -47,6 +46,7 @@ export function Toolbar() {
     peekOpen,
     optionsOpen,
     expanded,
+    dragging,
     setDropdownOpen,
     setToastCount,
     setHover,
@@ -356,13 +356,13 @@ export function Toolbar() {
 
   return (
     <div
-      className="relative h-full w-full select-none"
+      className="group relative h-full w-full select-none"
       data-status={panelStatus}
+      data-dragging={dragging ? true : undefined}
       onPointerDownCapture={(event) => {
-        // Select triggers/inputs open a popup that can swallow pointerup;
-        // treating that as a held drag blocks peek for the whole 5s failsafe.
-        if ((event.target as HTMLElement).closest("[data-slot='select-trigger'], input, textarea")) return;
-        holdPointer();
+        // Only the grip handle starts a move (its data-drag-handle marker);
+        // anywhere else a press is a click, not a held drag.
+        if ((event.target as HTMLElement).closest("[data-drag-handle]")) holdPointer();
       }}
       onPointerEnter={() => {
         setHover(true);
@@ -373,60 +373,52 @@ export function Toolbar() {
         setPeek(false);
       }}
     >
-      <AnimatePresence initial={false}>
-        {showFull && (
-          <FullPanel key="full">
-            <PrimaryPanel
-              {...shared}
-              optionsOpen={optionsOpen}
-              onCollapse={() => void collapsePanel()}
-              onToggleOptions={() => void toggleOptions()}
-            />
-            <AnimatePresence initial={false}>
-              {optionsOpen && (
-                <OptionsPanel
-                  key="options"
-                  config={translationConfig}
-                  onConfigChange={updateConfig}
-                  source={source}
-                  target={target}
-                  installed={installed}
-                  installBusy={installBusy}
-                  onInstall={() => void installPackage()}
-                  onShortcutChange={(next) => updateShortcut(next)}
-                  shortcut={shortcut}
-                  onDropdownOpenChange={setDropdownOpen}
-                  serviceState={serviceState}
-                />
-              )}
-            </AnimatePresence>
-            <StatusPanel live={live} status={status} />
-            {/* Anchored to the panel's real bottom (below the hanging status
-                slip), not the window bottom, so shape/grow slack can't push
-                toasts away from the panel. */}
-            <StatusToasts
-              className="absolute inset-x-2 top-full mt-11"
-              error={error}
-              notice={notice}
-              onDismissError={() => setError("")}
-              onDismissNotice={() => setNotice("")}
-            />
-          </FullPanel>
-        )}
+      <FullPanel open={showFull}>
+        <PrimaryPanel
+          {...shared}
+          optionsOpen={optionsOpen}
+          onCollapse={() => void collapsePanel()}
+          docked={dock !== "none"}
+          onToggleOptions={() => void toggleOptions()}
+        />
+        <OptionsPanel
+          open={optionsOpen}
+          config={translationConfig}
+          onConfigChange={updateConfig}
+          source={source}
+          target={target}
+          installed={installed}
+          installBusy={installBusy}
+          onInstall={() => void installPackage()}
+          onShortcutChange={(next) => updateShortcut(next)}
+          shortcut={shortcut}
+          onDropdownOpenChange={setDropdownOpen}
+          serviceState={serviceState}
+        />
+        <StatusPanel live={live} status={status} />
+        {/* Anchored to the panel's real bottom (below the hanging status
+            slip), not the window bottom, so shape/grow slack can't push
+            toasts away from the panel. */}
+        <StatusToasts
+          className="absolute inset-x-2 top-[142px]"
+          error={error}
+          notice={notice}
+          onDismissError={() => setError("")}
+          onDismissNotice={() => setNotice("")}
+        />
+      </FullPanel>
 
-        {showPill && <PillPanel key="pill" {...shared} onExpand={() => void expandFromPill()} />}
+      <PillPanel open={showPill} {...shared} onExpand={() => void expandFromPill()} />
 
-        {showPeek && (
-          <PeekPanel
-            key="peek"
-            source={source}
-            target={target}
-            live={live}
-            dock={dock}
-            onExpand={() => void expandFromPeek()}
-          />
-        )}
-      </AnimatePresence>
+      <PeekPanel
+        open={showPeek}
+        source={source}
+        target={target}
+        live={live}
+        dock={dock}
+        onExpand={() => void expandFromPeek()}
+        onReveal={() => setPeek(true)}
+      />
 
       {showPill && (
         <StatusToasts
@@ -441,7 +433,11 @@ export function Toolbar() {
 
       {dockPreview.length > 0 && (
         <div className="pointer-events-none absolute inset-0 z-30" aria-hidden="true">
-          {dockPreview.map((edge) => (
+          {/* While dragging, the in-window bars would sit on the window edge,
+              not the screen edge — the fullscreen dock-hint glow is the
+              screen-edge indicator then. The label stays under the blob. */}
+          {!dragging &&
+            dockPreview.map((edge) => (
             <span
               key={edge}
               className={`status-tick dock-preview-bar absolute rounded-full shadow-[0_0_14px_var(--panel-accent)] ${dockPreviewBars[edge]}`}

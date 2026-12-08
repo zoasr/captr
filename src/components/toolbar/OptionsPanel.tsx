@@ -1,9 +1,8 @@
 import { useState, type KeyboardEvent } from "react";
-import { motion, useReducedMotion } from "motion/react";
 import { invoke } from "@tauri-apps/api/core";
 import { ExternalLink } from "lucide-react";
 import { DEFAULT_TRANSLATION_CONFIG } from "@/constants";
-import { spring } from "@/lib/motion";
+import { panelMotionClass, panelOpenClass, usePresence } from "@/lib/motion";
 import type { InstalledPackage, TranslationConfig } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -99,6 +98,7 @@ const PROVIDER_ENDPOINTS: Partial<Record<TranslationConfig["provider"], string>>
 };
 
 type Props = {
+  open: boolean;
   config: TranslationConfig;
   onConfigChange: (patch: Partial<TranslationConfig>) => void;
   source: string;
@@ -117,6 +117,7 @@ type Props = {
 };
 
 export function OptionsPanel({
+  open,
   config,
   onConfigChange,
   source,
@@ -129,7 +130,7 @@ export function OptionsPanel({
   onDropdownOpenChange,
   serviceState,
 }: Props) {
-  const reduce = useReducedMotion();
+  const { mounted, entered } = usePresence(open);
   const [recording, setRecording] = useState(false);
   const [shortcutError, setShortcutError] = useState("");
 
@@ -186,13 +187,11 @@ export function OptionsPanel({
     config.provider === "deepl";
   const isMyMemory = config.provider === "mymemory";
   const keyPageUrl = PROVIDER_KEY_PAGES[config.provider];
+  if (!mounted) return null;
   return (
-    <motion.div
-      initial={{ opacity: 0, y: -8, filter: "blur(5px)" }}
-      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-      exit={{ opacity: 0, y: -6, filter: "blur(4px)" }}
-      transition={reduce ? { duration: 0.08 } : spring}
-      className="island-surface block-backed absolute inset-x-0 top-0 bottom-0 z-10 overflow-clip p-3"
+    <div
+      data-open={entered ? true : undefined}
+      className={`${panelMotionClass} ${panelOpenClass} -translate-y-2 data-open:translate-y-0 island-surface block-backed absolute inset-x-0 top-0 bottom-0 z-10 overflow-clip p-3`}
     >
       <BlockSurface />
       <div className="relative flex flex-col gap-2">
@@ -421,6 +420,6 @@ export function OptionsPanel({
           </>
         )}
       </div>
-    </motion.div>
+    </div>
   );
 }

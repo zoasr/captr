@@ -1,6 +1,6 @@
 /* Hallmark · checked: 2026-12-07 · genre: modern-minimal (inferred from the app screens)
  * floor: 0 FAIL · fixed: 24 (48 colour literals tokenised, 67 tracked labels) · structural: none between blocks
- * waive 26b: :active lives in the TSX controls (active: variants, Motion whileTap), not these stylesheets
+ * waive 26b: :active press states live in the TSX controls (active: variants) and .spring-button below
  * waive F24: a translucent block over arbitrary screen content needs the defined edge as well as elevation
  * built: the project · redesign: polish · v2.0.0 */
 /* Tokens and grammar taken from hiaaryan/sileo packages/sileo/src:
@@ -43,6 +43,7 @@
     1
   );
   --card-duration: 280ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --state-success: oklch(0.723 0.219 142.136);
   --state-loading: oklch(0.556 0 0);
   --state-error: oklch(0.637 0.237 25.331);
@@ -102,7 +103,12 @@
   --panel-accent: var(--state-loading);
 }
 
-/* Shared block card: 6px radius, translucent dark surface, state accent rule. */
+/* Shared block card: 6px radius, translucent dark surface, state accent rule.
+   This unlayered `position: relative` beats Tailwind's layered `absolute`
+   utility — panels that must be abspos (Pill/Peek/Options) need this. */
+.island-surface.absolute {
+  position: absolute;
+}
 .island-surface {
   position: relative;
   overflow: hidden;
@@ -119,6 +125,7 @@
 /* The docked peek takes the same rigid block radius. */
 .peek-surface {
   border-radius: var(--block-radius);
+  transition: background-color 200ms ease;
 }
 
 /* Rigid translucent surface behind crisp content (BlockSurface). */
@@ -135,6 +142,7 @@
   box-shadow:
     inset 0 1px 0 var(--block-highlight),
     0 20px 50px -18px var(--shadow-strong);
+  transition: background-color 200ms ease;
 }
 .block-backed {
   background: transparent;
@@ -146,6 +154,13 @@
 .block-backed > :not(.block-surface) {
   position: relative;
   z-index: 1;
+}
+
+/* Hovered panels go opaque: translucent at rest, solid fill on hover
+   (the peek tab carries its surface itself, hence the second selector). */
+.block-backed:hover > .block-surface,
+.peek-surface:hover {
+  background-color: var(--block-fill-solid);
 }
 
 /* Tauri skips controls inside a deep drag region; don't promise a grab there. */
@@ -227,6 +242,39 @@
   box-shadow: none;
 }
 
+/* Panel/pill/press/dot states are Tailwind `data-open:`/`data-live:`/
+   `active:` utilities in the JSX (lib/motion.ts `panelMotionClass`);
+   only the pulse keyframes and the reduced-motion overrides below
+   (which must beat utility ordering) live here. */
+/* Drag blob morph (animate-[drag-blob_…] in FullPanel/PillPanel). */
+@keyframes drag-blob {
+  0%,
+  100% {
+    border-radius: 62% 38% 55% 45% / 58% 42% 55% 45%;
+    transform: rotate(0deg) scale(1);
+  }
+  33% {
+    border-radius: 42% 58% 45% 55% / 66% 34% 64% 36%;
+    transform: rotate(3deg) scale(1.06);
+  }
+  66% {
+    border-radius: 55% 45% 63% 37% / 40% 62% 38% 60%;
+    transform: rotate(-3deg) scale(0.95);
+  }
+}
+
+@keyframes live-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.7);
+    opacity: 0.5;
+  }
+}
+
 /* Sileo button grammar: tinted translucent fill, state-coloured label. */
 .island-primary {
   border: 0;
@@ -278,5 +326,35 @@
   .island-surface,
   .island-surface::after {
     transition-duration: 0.01ms;
+  }
+  /* Presence/press/pill motion: opacity-only, 80ms (usePresence
+     unmounts after 80ms to match). `!important` so these beat the
+     Tailwind utilities regardless of variant ordering; TW v4 scale/
+     translate utilities use the standalone `scale`/`translate`
+     properties, hence those names here. */
+  .motion-panel {
+    transition: opacity 80ms ease !important;
+    /* No scale blob / entrance scaling under reduced motion. */
+    scale: none !important;
+  }
+  .motion-panel:not([data-open]) {
+    scale: none !important;
+    translate: none !important;
+    filter: none !important;
+  }
+  .spring-button:active:not(:disabled) {
+    scale: none !important;
+  }
+  .mode-pill {
+    /* Position is measured inline (PrimaryPanel); no transition = instant jump. */
+    transition: none !important;
+  }
+  .live-dot {
+    animation: none !important;
+    opacity: 1;
+  }
+  .drag-blob {
+    animation: none !important;
+    scale: none !important;
   }
 }

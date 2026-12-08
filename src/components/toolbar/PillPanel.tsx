@@ -1,6 +1,5 @@
-import { motion, useReducedMotion } from "motion/react";
 import { MousePointerClick, Radio } from "lucide-react";
-import { spring } from "@/lib/motion";
+import { panelMotionClass, panelOpenClass, usePresence } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
 import { ArrowIcon, ClearIcon, CropIcon, DownloadIcon, ExpandIcon, GripIcon } from "@/components/ui/Icons";
 import { BlockSurface } from "@/components/ui/BlockSurface";
@@ -14,6 +13,7 @@ const MODES = [
 ] as const;
 
 type Props = {
+  open: boolean;
   source: string;
   target: string;
   onSourceChange: (value: string) => void;
@@ -36,6 +36,7 @@ type Props = {
 };
 
 export function PillPanel({
+  open,
   source,
   target,
   onSourceChange,
@@ -56,20 +57,25 @@ export function PillPanel({
   getSourceState,
   getTargetState,
 }: Props) {
-  const reduce = useReducedMotion();
+  const { mounted, entered } = usePresence(open);
+  if (!mounted) return null;
   return (
-    <motion.div
-      initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.88, filter: "blur(5px)" }}
-      animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-      exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.92, filter: "blur(4px)" }}
-      transition={reduce ? { duration: 0.08 } : spring}
-      data-tauri-drag-region="deep"
-      title="Drag to move"
-      className="island-surface block-backed absolute inset-x-0 top-0 flex h-12 cursor-grab touch-none items-center gap-1 px-2 active:cursor-grabbing"
+    <div
+      data-open={entered ? true : undefined}
+      className={`${panelMotionClass} ${panelOpenClass} scale-95 data-open:scale-100 island-surface block-backed absolute inset-x-0 top-0 flex h-12 items-center gap-1 px-2 group-data-[dragging=true]:[&>*:not(.drag-blob)]:pointer-events-none group-data-[dragging=true]:[&>*:not(.drag-blob)]:opacity-0`}
     >
       <BlockSurface />
-      <div className="relative flex min-w-0 flex-1 items-center gap-0.5">
+      {/* Drag blob at the grip (center 16×24); content fades out above. */}
+      <span
+        aria-hidden="true"
+        style={{ inset: "auto", left: 0, top: 2, width: 44, height: 44, borderRadius: "50%" }}
+        className="drag-blob block-surface pointer-events-none absolute opacity-0 scale-[0.6] transition-[opacity,scale] duration-[var(--card-duration)] ease-[var(--card-spring-easing)] group-data-[dragging=true]:opacity-100 group-data-[dragging=true]:scale-100 group-data-[dragging=true]:animate-[drag-blob_1.8s_ease-in-out_infinite]"
+      />
+      <div className="relative flex min-w-0 flex-1 items-center gap-0.5 transition-[opacity] duration-200">
         <span
+          data-drag-handle
+          data-tauri-drag-region="deep"
+          title="Drag to move"
           aria-label="Drag to move"
           className="flex h-7 w-4 shrink-0 cursor-grab touch-none items-center justify-center gap-0.5 rounded-[8px] bg-white/[0.05] text-island-faint transition-colors hover:bg-white/[0.12] hover:text-island-ink active:cursor-grabbing"
         >
@@ -80,7 +86,6 @@ export function PillPanel({
           label="Source language"
           value={source}
           onChange={onSourceChange}
-          className="max-w-[66px]"
           compact
           stateFor={getSourceState}
           onOpenChange={onDropdownOpenChange}
@@ -93,7 +98,6 @@ export function PillPanel({
           value={target}
           onChange={onTargetChange}
           placeholder="Select…"
-          className="max-w-[66px]"
           compact
           stateFor={getTargetState}
           onOpenChange={onDropdownOpenChange}
@@ -162,6 +166,6 @@ export function PillPanel({
       <span
         className={`size-2 shrink-0 rounded-full ${live ? "bg-brand" : "bg-ready"}`}
       />
-    </motion.div>
+    </div>
   );
 }

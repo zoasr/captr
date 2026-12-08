@@ -1,40 +1,44 @@
-import { useEffect, type CSSProperties } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { CircleCheck, CircleX, X } from "lucide-react";
-import { spring } from "@/lib/motion";
+import { panelMotionClass, panelOpenClass, usePresence } from "@/lib/motion";
 import { BlockSurface } from "@/components/ui/BlockSurface";
 import { Button } from "@/components/ui/button";
 
 type Tone = "error" | "success";
 
 function ToastItem({
+  open,
   tone,
   message,
   onDismiss,
   autoDismissMs,
 }: {
+  open: boolean;
   tone: Tone;
   message: string;
   onDismiss: () => void;
   autoDismissMs?: number;
 }) {
-  const reduce = useReducedMotion();
+  const { mounted, entered } = usePresence(open);
+  // Keep showing the last message through the exit transition; the parent
+  // clears the string the moment `open` flips (AnimatePresence used to
+  // snapshot the exiting clone for us).
+  const lastMessage = useRef(message);
+  if (message) lastMessage.current = message;
 
   useEffect(() => {
-    if (!autoDismissMs) return;
+    if (!open || !autoDismissMs) return;
     const timer = window.setTimeout(onDismiss, autoDismissMs);
     return () => window.clearTimeout(timer);
-  }, [autoDismissMs, onDismiss]);
+  }, [open, autoDismissMs, onDismiss]);
 
+  if (!mounted) return null;
   const Icon = tone === "error" ? CircleX : CircleCheck;
   return (
-    <motion.div
+    <div
+      data-open={entered ? true : undefined}
       role={tone === "error" ? "alert" : "status"}
-      initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={reduce ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
-      transition={reduce ? { duration: 0.08 } : spring}
-      className="pointer-events-auto relative overflow-hidden rounded-[6px]"
+      className={`${panelMotionClass} ${panelOpenClass} translate-y-2 scale-[0.96] data-open:translate-y-0 data-open:scale-100 relative overflow-hidden rounded-[6px]`}
     >
       <BlockSurface />
       <span
@@ -54,7 +58,7 @@ function ToastItem({
           aria-hidden="true"
         />
         <span className="line-clamp-3 min-w-0 flex-1 text-[10px] leading-snug break-words text-island-ink">
-          {message}
+          {message || lastMessage.current}
         </span>
         <Button
           variant="ghost"
@@ -66,7 +70,7 @@ function ToastItem({
           <X className="size-3" aria-hidden="true" />
         </Button>
       </div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -92,13 +96,9 @@ export function StatusToasts({
   style?: CSSProperties;
 }) {
   return (
-    <div className={`pointer-events-none z-40 flex flex-col gap-1.5 ${className ?? ""}`} style={style}>
-      <AnimatePresence initial={false}>
-        {error && <ToastItem key="error" tone="error" message={error} onDismiss={onDismissError} />}
-        {notice && (
-          <ToastItem key="notice" tone="success" message={notice} onDismiss={onDismissNotice} autoDismissMs={5000} />
-        )}
-      </AnimatePresence>
+    <div className={`pointer-events-none z-40 flex flex-col gap-1.5 transition-[opacity] duration-200 ${className ?? ""}`} style={style}>
+      <ToastItem open={Boolean(error)} tone="error" message={error} onDismiss={onDismissError} />
+      <ToastItem open={Boolean(notice)} tone="success" message={notice} onDismiss={onDismissNotice} autoDismissMs={5000} />
     </div>
   );
 }
