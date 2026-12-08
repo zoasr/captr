@@ -14,6 +14,7 @@
 - Setup: `corepack enable`, `pnpm install`, `uv sync --frozen`. Python is pinned to 3.10 (`uv.lock`/`.python-version`); Rust 1.85+ and MSVC Build Tools are required for XCap 0.9.10.
 - Use the uv lock, not `workers/requirements.txt`, for the dev environment.
 - Use `pnpm tauri dev` for end-to-end work. `pnpm dev` is Vite-only, so Tauri `invoke` calls will fail. `tauri.conf.json` runs `pnpm dev` automatically before dev.
+- Browser-testing looks/behaviour without Tauri (panel states, drag/blob, docking, toasts, dropdowns): use the `mockup-server` skill at `.agents/skills/mockup-server/SKILL.md` — Vite on a spare port (not 1420) plus a temporary, `?mock=1`-gated Tauri IPC mock (`mockIPC`/`mockWindows` from `@tauri-apps/api/mocks`, per-label simulated window geometry, viewport sized to the mock window). The mock is test scaffolding only: delete it and revert `src/main.tsx` before committing; `pnpm tauri dev` remains the source of truth for native drag/window feel.
 - If plain `python` is not the uv env: `$env:CAPTR_PYTHON = (Resolve-Path .venv\Scripts\python.exe).Path` before `pnpm tauri dev`.
 - `pnpm build` = `tsc && vite build`, also used as Tauri's `beforeBuildCommand`. No test/lint/format scripts exist; don't invent `pnpm test`.
 - Vite uses strict port 1420; HMR switches to port 1421 only when `TAURI_DEV_HOST` is set.
