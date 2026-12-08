@@ -76,7 +76,7 @@ export function LanguageSelect({ label, value, onChange, placeholder, className,
         <SelectTrigger
           aria-label={label}
           size="sm"
-          className="h-7 w-full rounded-[9px] border-white/10 bg-black/25 pr-5 pl-2 text-[11px] font-medium text-island-ink hover:border-white/20 focus-visible:border-brand/60 focus-visible:ring-2 focus-visible:ring-brand/25 dark:bg-black/25 dark:hover:bg-black/25"
+          className="h-7 w-full rounded-[9px] border-white/10 bg-black/25 pr-2 pl-1.5 text-[11px] font-medium text-island-ink hover:border-white/20 focus-visible:border-brand/60 focus-visible:ring-2 focus-visible:ring-brand/25 dark:bg-black/25 dark:hover:bg-black/25"
         >
           <SelectValue placeholder={placeholderText}>
             {(selected: string | null) => {
