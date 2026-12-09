@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { emitTo } from "@tauri-apps/api/event";
 import {
   currentMonitor,
@@ -37,6 +38,8 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   const expandedRef = useRef(false);
   const optionsRef = useRef(false);
   const dropdownOpenRef = useRef(false);
+  // Natural flex-stack height reported by FullPanel while options are open.
+  const optionsHeightRef = useRef<number | undefined>(undefined);
   const toastCountRef = useRef(0);
   const hoverRef = useRef(false);
   const collapsedRef = useRef(false);
@@ -48,20 +51,16 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   // setSize and setPosition both emit onMoved. Without this guard the snap
   // handler re-evaluates a dock mid-animation and fights itself.
   const programmaticMoveRef = useRef(0);
-  // A native Tauri drag owns the window while the mouse is held. A snap or
-  // hover-driven resize in that window cancels the drag, so defer both until up.
+  // While the grip is held the panel is being dragged; a snap or hover-driven
+  // resize under the cursor would fight the move, so defer both until up.
   const pointerDownRef = useRef(false);
   const previewBusyRef = useRef(false);
   const dockHintWinRef = useRef<Promise<Window | null> | null>(null);
-  // Position poller for held drags: onMoved/pointerup delivery during the
-  // native OS drag loop is unreliable, so poll instead and detect drag-end
-  // by position stability.
+  // Release poller for native drags: the OS drag loop swallows pointerup on
+  // Windows, so poll the physical button state (`left_button_down`) instead —
+  // definitive, unlike position-stillness or hover heuristics.
   const dragPollRef = useRef<number | undefined>(undefined);
-  const dragLastKeyRef = useRef("");
-  const dragMovedRef = useRef(false);
-  const dragStableRef = useRef(0);
-  const dragBusyRef = useRef(false);
-  const pointerHoldTimerRef = useRef<number | undefined>(undefined);
+  const dragPollBusyRef = useRef(false);
   const disposedRef = useRef(false);
   // Along-edge drop point (physical px from monitor origin, center-based)
   // preserved across peek/rail resizes; undefined = centered.
@@ -86,8 +85,9 @@ export function useToolbarPanel(initialDock: Dock = "none") {
       expandedRef.current,
       peekRef.current,
       monitor ?? undefined,
-      dropdownOpenRef.current,
       toastCountRef.current,
+      optionsHeightRef.current,
+      dropdownOpenRef.current,
     );
     const fromSize = await win.innerSize();
     const fromPos = dockRef.current === "none" ? null : await win.outerPosition();
@@ -181,7 +181,11 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   // Re-read the live position at evaluation time: the debounce may have fired
   // mid-drag and bailed, leaving dock stale after the button comes up.
   const evaluateSnap = useCallback(async () => {
-    if (disposedRef.current || pointerDownRef.current) return;
+    // A dropdown-open grow (+DROPDOWN_EXTRA_HEIGHT) can overshoot a screen
+    // edge, which nearEdges reads as touching — evaluating now would dock
+    // the panel to an edge the user never dragged it to. The shrink on
+    // close re-triggers evaluation at the restored size.
+    if (disposedRef.current || pointerDownRef.current || dropdownOpenRef.current) return;
     const now = performance.now();
     if (now < programmaticMoveRef.current) {
       // A panel resize is mid-flight; retry just after it settles instead
@@ -191,7 +195,6 @@ export function useToolbarPanel(initialDock: Dock = "none") {
       return;
     }
     setDockPreview([]);
-    stopDragPoll();
     const win = getCurrentWindow();
     const [monitor, size, position] = await Promise.all([
       currentMonitor(),
@@ -230,62 +233,39 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     await applyPanel();
   }, [applyPanel]);
 
-  function stopDragPoll() {
+  function stopButtonPoll() {
     if (dragPollRef.current !== undefined) {
       window.clearInterval(dragPollRef.current);
       dragPollRef.current = undefined;
     }
   }
 
-  async function pollDragPosition() {
-    if (dragBusyRef.current || disposedRef.current) return;
-    if (!pointerDownRef.current) {
-      stopDragPoll();
-      return;
-    }
-    dragBusyRef.current = true;
-    try {
-      const win = getCurrentWindow();
-      const [monitor, size, position] = await Promise.all([
-        currentMonitor(),
-        win.outerSize(),
-        win.outerPosition(),
-      ]);
-      if (!monitor) return;
-      const key = `${position.x},${position.y},${size.width},${size.height}`;
-      if (key !== dragLastKeyRef.current) {
-        dragLastKeyRef.current = key;
-        dragMovedRef.current = true;
-        dragStableRef.current = 0;
-        setDockPreviewPos({ x: position.x, y: position.y, width: size.width, height: size.height });
-        const edges = nearEdges(position, size, monitor, EDGE_SNAP * 2);
-        setDockPreview((prev) => (prev.join() === edges.join() ? prev : edges));
-      } else if (dragMovedRef.current) {
-        dragStableRef.current += 1;
-        if (dragStableRef.current >= 5 && !hoverRef.current) {
-          // ~400ms still AND the pointer already left the window: the
-          // release was eaten by the native drag loop. (Stillness alone
-          // is just a pause-hold mid-drag — ending then pops the blob
-          // back and resizes under the user's cursor.)
-          stopDragPoll();
-          pointerDownRef.current = false;
-          setDragging(false);
-          setDockPreview([]);
-          void evaluateSnap();
-        }
-      }
-    } finally {
-      dragBusyRef.current = false;
-    }
-  }
+  // Single drag-end path: real pointerup, buttons=0 move, or button poll.
+  const endDrag = useCallback(() => {
+    stopButtonPoll();
+    pointerDownRef.current = false;
+    setDragging(false);
+    setDockPreview([]);
+    // A snap deferred past pointerup never re-runs on its own. Check again
+    // here so dock can't stay pinned to an edge the window has left.
+    window.clearTimeout(snapTimerRef.current);
+    snapTimerRef.current = window.setTimeout(() => void evaluateSnap(), 0);
+  }, [evaluateSnap]);
 
-  function startDragPoll() {
-    if (dragPollRef.current !== undefined) return;
-    dragLastKeyRef.current = "";
-    dragMovedRef.current = false;
-    dragStableRef.current = 0;
-    void pollDragPosition();
-    dragPollRef.current = window.setInterval(() => void pollDragPosition(), 80);
+  function startButtonPoll() {
+    stopButtonPoll();
+    dragPollRef.current = window.setInterval(() => {
+      if (dragPollBusyRef.current || disposedRef.current || !pointerDownRef.current) return;
+      dragPollBusyRef.current = true;
+      invoke<boolean>("left_button_down")
+        .then((down) => {
+          if (!down && pointerDownRef.current) endDrag();
+        })
+        .catch(() => {})
+        .finally(() => {
+          dragPollBusyRef.current = false;
+        });
+    }, 60);
   }
 
   // Drive the fullscreen dock-hint window: neon tab outlines at the flush
@@ -412,19 +392,16 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   }, []);
 
   useEffect(() => {
-    const release = () => {
-      window.clearTimeout(pointerHoldTimerRef.current);
-      pointerDownRef.current = false;
-      setDragging(false);
-      stopDragPoll();
-      setDockPreview([]);
-      // A snap deferred past pointerup never re-runs on its own. Check again
-      // here so dock can't stay pinned to an edge the window has left.
-      window.clearTimeout(snapTimerRef.current);
-      snapTimerRef.current = window.setTimeout(() => void evaluateSnap(), 0);
-    };
+    const release = () => endDrag();
     const onMove = (event: PointerEvent) => {
-      if (pointerDownRef.current) void evaluateDockPreview({ x: event.clientX, y: event.clientY });
+      if (!pointerDownRef.current) return;
+      // Windows: no moves reach the webview during the native drag loop; the
+      // first move with buttons=0 afterwards means the drag is over.
+      if (event.buttons === 0) {
+        endDrag();
+        return;
+      }
+      void evaluateDockPreview({ x: event.clientX, y: event.clientY });
     };
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", release);
@@ -432,15 +409,14 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     window.addEventListener("blur", release);
     window.addEventListener("pointermove", onMove);
     return () => {
-      stopDragPoll();
+      stopButtonPoll();
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", release);
-      window.removeEventListener("pointercancel", release);
       window.removeEventListener("mouseup", release);
+      window.removeEventListener("pointercancel", release);
       window.removeEventListener("blur", release);
-      window.clearTimeout(pointerHoldTimerRef.current);
     };
-  }, [evaluateSnap]);
+  }, [endDrag]);
 
   function setHover(hovering: boolean) {
     hoverRef.current = hovering;
@@ -449,16 +425,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   function holdPointer() {
     pointerDownRef.current = true;
     setDragging(true);
-    startDragPoll();
-    window.clearTimeout(pointerHoldTimerRef.current);
-    // If the OS eats the release after a native drag, don't suppress snapping forever.
-    pointerHoldTimerRef.current = window.setTimeout(() => {
-      pointerDownRef.current = false;
-      setDragging(false);
-      setDockPreview([]);
-      window.clearTimeout(snapTimerRef.current);
-      snapTimerRef.current = window.setTimeout(() => void evaluateSnap(), 0);
-    }, 5000);
+    startButtonPoll();
   }
 
   function setPeek(next: boolean) {
@@ -519,12 +486,26 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     await applyPanel();
   }
 
-  // Grow/shrink the window around an open Select popup (see DROPDOWN_EXTRA_HEIGHT).
+  // Grow/shrink the window around an open Select popup (see DROPDOWN_EXTRA_HEIGHT):
+  // the portal popup cannot escape the native window, so without the extra
+  // height it clips to the small FULL/PILL window and looks empty.
   function setDropdownOpen(open: boolean) {
     if (dropdownOpenRef.current === open) return;
     dropdownOpenRef.current = open;
     void applyPanel();
   }
+
+  // FullPanel reports its flex stack's natural height; resize the window to
+  // fit it exactly while options are open (no fixed options height).
+  const setOptionsHeight = useCallback(
+    (height: number) => {
+      const rounded = Math.ceil(height);
+      if (optionsHeightRef.current === rounded) return;
+      optionsHeightRef.current = rounded;
+      if (optionsRef.current) void applyPanel();
+    },
+    [applyPanel],
+  );
 
   // Grow/shrink the window for the separate status-toast stack below the panel.
   function setToastCount(count: number) {
@@ -585,6 +566,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     expanded,
     dragging,
     setDropdownOpen,
+    setOptionsHeight,
     setToastCount,
     setHover,
     holdPointer,

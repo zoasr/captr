@@ -6,7 +6,7 @@ type Props = { live: boolean; status: WorkerStatus | null };
 
 export function StatusPanel({ live, status }: Props) {
   return (
-    <div className="block-backed absolute top-[100px] left-1/2 z-0 flex h-9.5 w-[calc(100%-56px)] -translate-x-1/2 items-center justify-between gap-2.5 px-3 transition-[opacity] duration-200">
+    <div className="block-backed relative mx-auto flex h-9.5 w-[calc(100%-56px)] shrink-0 items-center justify-between gap-2.5 px-3 transition-[opacity] duration-200">
       <BlockSurface />
       <span
         className={`inline-flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.1em] uppercase ${live ? "text-brand" : "text-island-muted"}`}

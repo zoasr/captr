@@ -163,13 +163,6 @@
   background-color: var(--block-fill-solid);
 }
 
-/* Tauri skips controls inside a deep drag region; don't promise a grab there. */
-[data-tauri-drag-region="deep"] select,
-[data-tauri-drag-region="deep"] button,
-[data-tauri-drag-region="false"] {
-  cursor: pointer;
-}
-
 .status-tick {
   background: var(--panel-accent);
 }

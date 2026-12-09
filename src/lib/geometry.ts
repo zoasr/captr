@@ -9,9 +9,10 @@ export type Geometry = {
 export const DEFAULT_DOCK: Dock = "right";
 /** 98px control card + 2px gap + 38px status slip + 6px breathing room. */
 export const FULL: Shape = { width: 340, height: 144 };
-/** Tallest options form (online provider + hint line) measures ~344px;
- *  360 leaves margin without ~180px of dead card below short forms. */
-export const FULL_OPTIONS: Shape = { width: 340, height: 360 };
+/** Fallback window size while options are opening, before FullPanel's
+ *  ResizeObserver reports the flex stack's natural height (shapeFor's
+ *  optionsHeight). The measured height replaces this on the next frame. */
+export const FULL_OPTIONS: Shape = { width: 340, height: 580 };
 export const PILL: Shape = { width: 332, height: 48 };
 /** Resting dock: a short tab parked flush on a screen edge at any monitor size. */
 export const RAIL_THICKNESS = 44;
@@ -26,7 +27,7 @@ export const EDGE_SNAP = 12;
 /** Extra window height while a Base UI Select popup is open, so the portal
  *  popup gets its natural height instead of being clipped/scrolled by the
  *  small FULL/PILL window. Sized for the tallest popup (14 language rows);
- *  the options window only needs room for the 8 provider rows. */
+ *  the options window only needs room for the provider/engine rows. */
 export const DROPDOWN_EXTRA_HEIGHT = 600;
 export const OPTIONS_DROPDOWN_EXTRA_HEIGHT = 180;
 /** Window height reserved per visible status toast, below the panel. */
@@ -41,14 +42,22 @@ export function shapeFor(
   expanded = false,
   peek = false,
   monitor?: Geometry,
-  dropdownOpen = false,
   toastCount = 0,
+  optionsHeight?: number,
+  dropdownOpen = false,
 ): Shape {
   const grow = (shape: Shape, extra = DROPDOWN_EXTRA_HEIGHT): Shape => {
     const add = (dropdownOpen ? extra : 0) + toastCount * TOAST_EXTRA_HEIGHT;
     return add ? { ...shape, height: shape.height + add } : shape;
   };
-  if (optionsOpen) return grow(FULL_OPTIONS, OPTIONS_DROPDOWN_EXTRA_HEIGHT);
+  // Dynamic height: the measured flex-stack height already includes any
+  // in-flow toasts, so no toast grow is added on this branch (dropdown extra
+  // still applies, on top of the measured height).
+  if (optionsOpen) {
+    return optionsHeight
+      ? { ...FULL_OPTIONS, height: optionsHeight + (dropdownOpen ? OPTIONS_DROPDOWN_EXTRA_HEIGHT : 0) }
+      : grow(FULL_OPTIONS, OPTIONS_DROPDOWN_EXTRA_HEIGHT);
+  }
   if (dock !== "none") {
     if (expanded) return grow(collapsed ? PILL : FULL);
     if (peek) return grow(FULL);
