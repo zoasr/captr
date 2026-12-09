@@ -48,6 +48,7 @@ pub fn run() {
 			commands::live::start_live,
 			commands::selection::end_overlay,
 			commands::status::get_status,
+			commands::status::left_button_down,
 			commands::prepare::prepare,
 			commands::ocr::run_ocr,
 			commands::translation::run_translation,
