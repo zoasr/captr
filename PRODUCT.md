@@ -26,12 +26,12 @@ Windows-first Tauri 2 desktop app with a React/Vite frontend. The floating toolb
 
 - Name: Captr (confirmed by the user).
 - Offline-first: no network dependency; translation packages are installed deliberately while online, never auto-downloaded.
-- Primary-monitor capture only; no global shortcut, continuous monitoring, multi-monitor support, or packaged Python sidecars yet.
+- Primary-monitor capture only; no global shortcut, continuous monitoring, or multi-monitor support.
 - The overlay must stay click-through and keep occlusion minimal; nothing outside the selected region may be covered.
 - Translations must remain aligned to their source OCR boxes across DPI scales, including when boxes overlap (current code pushes later boxes below earlier ones).
 - Live mode must refresh in place without flicker; One-shot freezes the captured region behind the translation.
-- Language codes must be added in both `src/App.tsx` and `workers/ocr_worker.py`.
-- Generated directories (`src-tauri/gen/`, `src-tauri/target/`, `dist/`, `.venv/`) are not edited.
+- Language codes must be added in both `src/constants.ts` (`LANGUAGES`) and `model_key` in `src-tauri/src/ocr/engine.rs`.
+- Generated directories (`src-tauri/gen/`, `src-tauri/target/`, `dist/`) are not edited.
 
 ## Brand Commitments
 

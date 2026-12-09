@@ -49,7 +49,7 @@ Grab the latest Windows installer from
 | [Rust 1.85+](https://rustup.rs/)                                                                                                      | XCap 0.9 uses the 2024 edition                                                                                         |
 | [MSVC Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022) (_Desktop development with C++_) | Native compilation: see the [rustup Windows guide](https://rust-lang.github.io/rustup/installation/windows-msvc.html) |
 | `cmake` on PATH                                                                                                                       | ct2rs-sys builds CTranslate2 at compile time                                                                           |
-| [uv](https://docs.astral.sh/uv/getting-started/installation/)                                                                         | Provisions Python 3.10 (Argos install script / reference workers)                                                      |
+| Python 3 (any recent)                                                                                                                   | Build-time only: stdlib fetch scripts in `scripts/` (release builds)                                                   |
 | [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)                                                                      | WebView2 & platform deps                                                                                               |
 
 First build needs internet (Rust crates, ONNX Runtime binaries); OCR model
@@ -65,9 +65,6 @@ cd captr
 corepack enable
 pnpm install
 
-# Only needed for the Argos install script / reference Python workers
-uv sync --frozen
-
 # Desktop app (Vite + Tauri)
 pnpm tauri dev
 ```
@@ -78,17 +75,12 @@ pnpm tauri dev
 
 The app itself is native Rust end-to-end: OCR and translation workers re-exec
 the same binary (`--ocr-worker`, `--translation-worker`) over JSON on
-stdin/stdout. No Python is needed to run it; the workers in `workers/` are
-reference implementations.
+stdin/stdout. No Python is needed to run it.
 
 ## Language packages (offline translation)
 
-Argos packages are never auto-downloaded. Install one while online, either
-from the toolbar's Translation options, or from the CLI:
-
-```powershell
-uv run python scripts\install_argos_package.py ja en   # <source> <target>
-```
+Argos packages are never auto-downloaded. Install one while online from the
+toolbar's Translation options.
 
 Once installed, translation runs fully offline for that pair (Argos can also
 route through an intermediate language when no direct package exists).

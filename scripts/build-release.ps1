@@ -11,7 +11,7 @@
   5. Collect artifacts into release-artifacts/: Captr_<ver>_x64-setup.exe,
      Captr_<ver>_portable-x64.zip, SHA256SUMS.txt
 
-  Prerequisites on PATH: node+pnpm, cargo (MSVC), cmake, python (or uv as fallback).
+  Prerequisites on PATH: node+pnpm, cargo (MSVC), cmake, python (stdlib only, for fetch_ocr_models.py).
   ONNX Runtime DLLs come from $env:CAPTR_ORT_DLL if set, else the ort-sys download
   cache under %LOCALAPPDATA%\ort.pyke.io (populated by any previous cargo build).
 #>
@@ -35,8 +35,7 @@ function Invoke-Step([string]$Name, [scriptblock]$Body) {
 function Resolve-Python {
     if ($env:CAPTR_PYTHON) { return $env:CAPTR_PYTHON }
     if (Get-Command python -ErrorAction SilentlyContinue) { return 'python' }
-    if (Get-Command uv -ErrorAction SilentlyContinue) { return 'uv run python' }
-    throw 'No python found (set CAPTR_PYTHON, or install python/uv).'
+    throw 'No python found (set CAPTR_PYTHON, or install python).'
 }
 
 # CMake is required by ct2rs-sys at build time. VS Build Tools bundle a CMake
@@ -75,9 +74,7 @@ if (-not $SkipInstall) {
 }
 
 Invoke-Step 'Fetch OCR models' {
-    $pythonCmd = Resolve-Python
-    if ($pythonCmd -eq 'uv run python') { uv run python scripts\fetch_ocr_models.py }
-    else { & $pythonCmd scripts\fetch_ocr_models.py }
+    & (Resolve-Python) scripts\fetch_ocr_models.py
 }
 
 Invoke-Step 'Stage ONNX Runtime DLLs' {

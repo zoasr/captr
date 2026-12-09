@@ -1,4 +1,4 @@
-//! Cloud translation providers, ported from `workers/translation_worker.py`
+//! Cloud translation providers, ported from the former Python translation worker
 //! (`cloud_translate` / `validate_cloud_config`). `local` is handled by
 //! `super::local`; everything else is an HTTP call via ureq. Error strings keep
 //! the Python worker's shapes (`HTTP {code}: …`, reachability) for UI parity.

@@ -1,5 +1,5 @@
 //! Local Argos translation via ct2rs (CTranslate2), ported from
-//! `workers/translation_worker.py` (`translator_for`, `translate_local`,
+//! the former Python translation worker (`translator_for`, `translate_local`,
 //! `clean_text`). Sentence splitting is the same punctuation heuristic the
 //! Python worker uses instead of stanza.
 //!

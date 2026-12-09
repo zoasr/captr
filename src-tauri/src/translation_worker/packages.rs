@@ -1,6 +1,6 @@
 //! Argos package storage + download, shared by the translation worker process
 //! and the `install_translation_package` command. Replaces
-//! `scripts/install_argos_package.py` (see docs/PACKAGING_PLAN.md Phase 1).
+//! the former Python install script (see docs/PACKAGING_PLAN.md Phase 1).
 //!
 //! Root: `$CAPTR_ARGOS_PACKAGES` override, else Tauri app-data layout
 //! (`%APPDATA%\com.captr.desktop\argos\packages` on Windows — identifier must
