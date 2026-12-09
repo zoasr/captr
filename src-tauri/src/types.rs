@@ -111,6 +111,21 @@ pub struct InstalledPackage {
 	pub target_language: String,
 }
 
+/// Progress of an `install_translation_package` download, emitted as
+/// `install-progress`. `stage` is `"index" | "downloading" | "extracting"`;
+/// byte counts/`percent` are only set for `"downloading"` (when the server
+/// sends a `Content-Length`, else percent stays `null`).
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallProgress {
+	pub stage: String,
+	pub source_language: String,
+	pub target_language: String,
+	pub downloaded_bytes: u64,
+	pub total_bytes: Option<u64>,
+	pub percent: Option<u8>,
+}
+
 /// Active overlay session emitted as `overlay-start` and returned by `get_session`.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

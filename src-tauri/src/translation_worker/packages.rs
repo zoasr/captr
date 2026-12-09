@@ -7,8 +7,8 @@
 //! match `tauri.conf.json`). Each installed pair is `<src>_<tgt>/` extracted
 //! from its `.argosmodel` zip (`model/`, `sentencepiece.model`, `metadata.json`).
 
-use crate::types::InstalledPackage;
-use std::io::{self, Read};
+use crate::types::{InstalledPackage, InstallProgress};
+use std::io::{self, Read, Write};
 use std::path::PathBuf;
 
 /// Argos package index (same URL the Python worker used via argostranslate settings).
@@ -89,9 +89,30 @@ fn read_metadata_codes(dir: &std::path::Path) -> Option<(String, String)> {
 	))
 }
 
-/// Download + install the Argos package for a pair (online, user-initiated).
-/// Returns the Python installer's old stdout line for UI compatibility.
-pub fn install(source: &str, target: &str) -> Result<String, String> {
+fn percent(downloaded: u64, total: Option<u64>) -> Option<u8> {
+	total.filter(|t| *t > 0).map(|t| ((downloaded.min(t) * 100) / t) as u8)
+}
+
+/// Download + install the Argos package for a pair (online, user-initiated),
+/// reporting `index`/`downloading`/`extracting` stages via `on_progress`
+/// (the command layer forwards these as Tauri events). Returns the Python
+/// installer's old stdout line for UI compatibility.
+pub fn install_with_progress(
+	source: &str,
+	target: &str,
+	mut on_progress: impl FnMut(InstallProgress),
+) -> Result<String, String> {
+	let mut progress = |stage: &str, downloaded_bytes: u64, total_bytes: Option<u64>| {
+		on_progress(InstallProgress {
+			stage: stage.to_owned(),
+			source_language: source.to_owned(),
+			target_language: target.to_owned(),
+			downloaded_bytes,
+			total_bytes,
+			percent: percent(downloaded_bytes, total_bytes),
+		});
+	};
+	progress("index", 0, None);
 	let root = packages_root();
 	std::fs::create_dir_all(&root)
 		.map_err(|e| format!("Could not create Argos packages dir {}: {e}", root.display()))?;
@@ -128,13 +149,48 @@ pub fn install(source: &str, target: &str) -> Result<String, String> {
 		.timeout(std::time::Duration::from_secs(600))
 		.call()
 		.map_err(|e| format!("Could not download Argos package: {e}"))?;
-	let mut bytes = Vec::new();
-	response
-		.into_reader()
-		.read_to_end(&mut bytes)
-		.map_err(|e| format!("Could not download Argos package: {e}"))?;
-	std::fs::write(&archive_path, &bytes)
-		.map_err(|e| format!("Could not save Argos package: {e}"))?;
+	let total_bytes = response
+		.header("Content-Length")
+		.and_then(|v| v.parse::<u64>().ok())
+		.filter(|t| *t > 0);
+	// Stream to disk (not a Vec) so the ~100 MB package reports progress
+	// chunk by chunk. Emit on percent change, or every 1 MB when the
+	// server sent no Content-Length (percent then stays null).
+	let download = (|| -> Result<u64, String> {
+		let mut reader = response.into_reader();
+		let mut out = std::fs::File::create(&archive_path)
+			.map_err(|e| format!("Could not save Argos package: {e}"))?;
+		let (mut downloaded, mut last_sent, mut last_percent) = (0u64, 0u64, None);
+		let mut buf = [0u8; 64 * 1024];
+		progress("downloading", 0, total_bytes);
+		loop {
+			let n = reader
+				.read(&mut buf)
+				.map_err(|e| format!("Could not download Argos package: {e}"))?;
+			if n == 0 {
+				break;
+			}
+			out.write_all(&buf[..n])
+				.map_err(|e| format!("Could not save Argos package: {e}"))?;
+			downloaded += n as u64;
+			let pct = percent(downloaded, total_bytes);
+			if pct != last_percent || downloaded - last_sent >= 1024 * 1024 {
+				progress("downloading", downloaded, total_bytes);
+				last_sent = downloaded;
+				last_percent = pct;
+			}
+		}
+		Ok(downloaded)
+	})();
+	let downloaded = match download {
+		Ok(d) => d,
+		Err(e) => {
+			let _ = std::fs::remove_file(&archive_path);
+			return Err(e);
+		}
+	};
+	progress("downloading", downloaded.max(total_bytes.unwrap_or(0)), total_bytes);
+	progress("extracting", 0, None);
 
 	let result = extract_archive(&archive_path, &root);
 	let _ = std::fs::remove_file(&archive_path);
@@ -191,6 +247,15 @@ fn normalize_extracted(source: &str, target: &str) -> Result<(), String> {
 mod tests {
 	use super::*;
 
+	#[test]
+	fn percent_clamps_and_handles_unknown_total() {
+		assert_eq!(percent(0, Some(200)), Some(0));
+		assert_eq!(percent(50, Some(200)), Some(25));
+		assert_eq!(percent(999, Some(200)), Some(100));
+		assert_eq!(percent(50, None), None);
+		assert_eq!(percent(50, Some(0)), None);
+	}
+
 	/// Network test: downloads a real Argos pair into a temp packages root.
 	/// Run with: cargo test -- --ignored install_downloads_real_package
 	#[test]
@@ -200,7 +265,7 @@ mod tests {
 		let _ = std::fs::remove_dir_all(&root);
 		std::env::set_var("CAPTR_ARGOS_PACKAGES", &root);
 
-		let line = install("en", "fr").expect("install en->fr");
+		let line = install_with_progress("en", "fr", |_| {}).expect("install en->fr");
 		assert_eq!(line, "Installed en -> fr");
 		assert!(package_dir("en", "fr").join("model/model.bin").is_file());
 		assert!(package_dir("en", "fr").join("sentencepiece.model").is_file());

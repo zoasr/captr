@@ -2,13 +2,13 @@
 //!
 //! Argos packages are never auto-downloaded. `install_translation_package`
 //! downloads + extracts the `.argosmodel` in Rust
-//! (`translation_worker::packages::install`), then restarts the translation
+//! (`translation_worker::packages::install_with_progress`), then restarts the translation
 //! worker. `list_translation_packages` queries `listPackages`.
 
 use crate::translation_worker::packages;
 use crate::types::InstalledPackage;
 use crate::workers::{call_worker, protocol, Workers};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 /// `install_translation_package`: install Argos package + restart translation worker.
 ///
@@ -18,13 +18,16 @@ use tauri::State;
 /// `Installed <src> -> <tgt>` line.
 #[tauri::command]
 pub async fn install_translation_package(
+	app: AppHandle,
 	source_language: String,
 	target_language: String,
 	workers: State<'_, Workers>,
 ) -> Result<String, String> {
 	let workers = Workers::clone(&workers);
 	tauri::async_runtime::spawn_blocking(move || {
-		let installed = packages::install(&source_language, &target_language)?;
+		let installed = packages::install_with_progress(&source_language, &target_language, |p| {
+			let _ = app.emit("install-progress", p);
+		})?;
 		workers.translation.restart()?;
 		Ok(installed)
 	})
