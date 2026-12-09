@@ -2,7 +2,7 @@
 name = "captr"
 version = "0.1.0"
 description = "Offline-first desktop translator"
-authors = ["Captr"]
+authors = ["zoasr"]
 edition = "2021"
 
 [lib]
