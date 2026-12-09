@@ -18,9 +18,18 @@ pub struct Request {
 	/// Source language. `"en"` default. `model_key`. camelCase `sourceLanguage`.
 	#[serde(default = "default_language")]
 	pub source_language: String,
+	/// OCR engine preference from the latest `warm`: `auto` (default),
+	/// `windows`, or `builtin`. Only `warm` updates it; `ocr` inherits.
+	#[serde(default = "default_engine")]
+	pub ocr_engine: String,
 }
 
 /// `"en"`.
 pub fn default_language() -> String {
 	"en".to_owned()
+}
+
+/// `"auto"`.
+pub fn default_engine() -> String {
+	"auto".to_owned()
 }

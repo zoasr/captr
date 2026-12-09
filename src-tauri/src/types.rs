@@ -70,6 +70,20 @@ pub struct AppSettings {
 	/// files without the field resolve to `DEFAULT_CAPTURE_SHORTCUT` on load.
 	#[serde(default)]
 	pub shortcut: String,
+	/// OCR engine preference: `auto` (Windows OCR if its language pack is
+	/// installed, else built-in ppocr), `windows` (Windows OCR only; errors
+	/// when the pack is missing), or `builtin` (ppocr only).
+	#[serde(default = "default_ocr_engine")]
+	pub ocr_engine: String,
+	/// Per-source-language OCR engine overrides (`language -> auto|windows|
+	/// builtin`); languages absent here use `ocr_engine` (the global default).
+	#[serde(default)]
+	pub ocr_engine_by_language: std::collections::HashMap<String, String>,
+}
+
+/// `"auto"` OCR engine preference (see `AppSettings::ocr_engine`).
+pub fn default_ocr_engine() -> String {
+	"auto".to_owned()
 }
 
 impl Default for AppSettings {
@@ -81,6 +95,8 @@ impl Default for AppSettings {
 			dock: "none".to_owned(),
 			translation_config: TranslationConfig::default(),
 			shortcut: DEFAULT_CAPTURE_SHORTCUT.to_owned(),
+			ocr_engine: default_ocr_engine(),
+			ocr_engine_by_language: std::collections::HashMap::new(),
 		}
 	}
 }

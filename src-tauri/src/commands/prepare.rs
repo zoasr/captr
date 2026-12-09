@@ -15,9 +15,13 @@ pub async fn prepare(
 	source_language: String,
 	target_language: String,
 	translation_config: TranslationConfig,
+	// OCR engine preference (`auto|windows|builtin`); sender-optional for
+	// older frontends, defaults to `auto`.
+	ocr_engine: Option<String>,
 	workers: State<'_, Workers>,
 	status: State<'_, StatusState>,
 ) -> Result<(), String> {
+	let ocr_engine = ocr_engine.unwrap_or_else(crate::types::default_ocr_engine);
 	let workers = Workers::clone(&workers);
 	let status = StatusState::clone(&status);
 	tauri::async_runtime::spawn_blocking(move || {
@@ -28,6 +32,7 @@ pub async fn prepare(
 			&source_language,
 			&target_language,
 			&translation_config,
+			&ocr_engine,
 		)
 	})
 	.await

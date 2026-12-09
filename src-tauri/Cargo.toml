@@ -49,6 +49,20 @@ uuid = { version = "1", features = ["v4"] }
 ct2rs = { version = "0.11", default-features = false, features = ["sentencepiece", "dnnl"] }
 zip = "2"
 
+# Windows-only: built-in Windows.Media.Ocr engine (fast path in ocr/winocr.rs;
+# ppocr stays as fallback when no OCR language pack is installed).
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+	"Media_Ocr",
+	"Globalization",
+	"Graphics_Imaging",
+	"Storage_Streams",
+	"Foundation",
+	"Win32_System_Com",
+	"Win32_System_WinRT",
+	"Win32_UI_Input_KeyboardAndMouse",
+] }
+
 # Linux-only: Wayland `wl_surface` input-region override for click-through.
 # Tauri/tao's GTK input shapes are X11-only, so we talk to Wayland directly.
 [target.'cfg(target_os = "linux")'.dependencies]

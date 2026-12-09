@@ -50,6 +50,13 @@ pub struct StoredSettings {
 	/// `Some("")` means the user disabled it.
 	#[serde(default)]
 	pub shortcut: Option<String>,
+	/// OCR engine preference (`auto|windows|builtin`); `None` on older files
+	/// means `auto` on load.
+	#[serde(default)]
+	pub ocr_engine: Option<String>,
+	/// Per-language OCR engine overrides; `None`/absent = pure global default.
+	#[serde(default)]
+	pub ocr_engine_by_language: Option<std::collections::HashMap<String, String>>,
 }
 
 impl Default for StoredSettings {
@@ -66,6 +73,8 @@ impl Default for StoredSettings {
 				model: defaults.model,
 			}),
 			shortcut: Some(DEFAULT_CAPTURE_SHORTCUT.to_owned()),
+			ocr_engine: Some(crate::types::default_ocr_engine()),
+			ocr_engine_by_language: None,
 		}
 	}
 }
@@ -84,6 +93,12 @@ impl From<&AppSettings> for StoredSettings {
 				model: settings.translation_config.model.clone(),
 			}),
 			shortcut: Some(settings.shortcut.clone()),
+			ocr_engine: Some(settings.ocr_engine.clone()),
+			ocr_engine_by_language: if settings.ocr_engine_by_language.is_empty() {
+				None
+			} else {
+				Some(settings.ocr_engine_by_language.clone())
+			},
 		}
 	}
 }

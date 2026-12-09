@@ -20,6 +20,13 @@ pub struct EngineState {
 	current: Option<&'static str>,
 	/// Current `OcrLite`. Replaced on key change; drops old ONNX sessions.
 	engine: Option<OcrLite>,
+	/// Cached Windows OCR engine `(language, engine)`; `None` on non-Windows
+	/// or no pack installed for the current language. Re-probed on every
+	/// miss so installing a pack while the worker lives is picked up.
+	#[cfg(windows)]
+	win_engine: Option<(String, windows::Media::Ocr::OcrEngine)>,
+	/// OCR engine preference from the latest `warm` (`auto|windows|builtin`).
+	win_mode: String,
 }
 
 impl EngineState {
@@ -35,6 +42,9 @@ impl EngineState {
 			cjk,
 			current: None,
 			engine: None,
+			#[cfg(windows)]
+			win_engine: None,
+			win_mode: "auto".to_owned(),
 		})
 	}
 
@@ -69,20 +79,133 @@ impl EngineState {
 		Ok(engine)
 	}
 
-	/// `warm` → `{"ok":true}`; `ocr` → `recognize`; unknown → `"Unknown OCR action"`.
+	/// Windows OCR engine for `language`, creating/caching on demand.
+	/// `false` = no pack installed (or non-Windows), caller uses ppocr.
+	#[cfg(windows)]
+	fn win_engine_for(&mut self, language: &str) -> bool {
+		if let Some((cached, _)) = &self.win_engine {
+			if cached == language {
+				return true;
+			}
+		}
+		match super::winocr::create(language) {
+			Some(engine) => {
+				self.win_engine = Some((language.to_owned(), engine));
+				true
+			}
+			None => false,
+		}
+	}
+
+	/// Windows OCR result JSON for `crop`: `Ok(Some)` = recognized,
+	/// `Ok(None)` = no pack installed, `Err` = pack present but recognition
+	/// failed (callers surface this in Windows-only mode instead of
+	/// misreporting it as a missing pack; Auto logs it and falls back).
+	#[cfg(windows)]
+	fn try_windows(
+		&mut self,
+		language: &str,
+		crop: &image::RgbImage,
+	) -> Result<Option<Value>, String> {
+		if !self.win_engine_for(language) {
+			return Ok(None);
+		}
+		let Some((lang, engine)) = self.win_engine.as_ref() else {
+			return Ok(None);
+		};
+		let tag = super::winocr::tag_for(lang);
+		let engine = engine.clone();
+		match super::winocr::recognize(&engine, tag, crop) {
+			Ok(blocks) => {
+				let blocks = blocks
+					.into_iter()
+					.map(|b| {
+						json!({
+							"id": uuid::Uuid::new_v4().to_string(),
+							"text": b.text,
+							// WinRT exposes no confidence; 1.0 keeps downstream >=0.3 filter.
+							"confidence": 1.0,
+							"polygon": [[b.left, b.top], [b.right, b.top], [b.right, b.bottom], [b.left, b.bottom]],
+						})
+					})
+					.collect::<Vec<_>>();
+				Ok(Some(json!({
+					"imageWidth": crop.width(),
+					"imageHeight": crop.height(),
+					"blocks": blocks,
+				})))
+			}
+			Err(error) => Err(error),
+		}
+	}
+
+	/// `warm` → `{"ok":true,"engine":...}`; `ocr` → `recognize`; unknown →
+	/// `"Unknown OCR action"`. Warm records the engine preference, then
+	/// prefers Windows OCR (no ONNX session load); `auto` falls back to
+	/// ppocr with a `note` when the pack is missing, `windows` errors with
+	/// install instructions instead.
 	pub fn handle(&mut self, request: Request) -> Result<Value, String> {
 		if request.action == "warm" {
+			self.win_mode = match request.ocr_engine.as_str() {
+				"windows" => "windows".to_owned(),
+				"builtin" => "builtin".to_owned(),
+				_ => "auto".to_owned(),
+			};
+			#[cfg(windows)]
+			if self.win_mode != "builtin" {
+				if self.win_engine_for(&request.source_language) {
+					return Ok(json!({ "ok": true, "engine": "windows" }));
+				}
+				if self.win_mode == "windows" {
+					return Err(missing_pack_message(&request.source_language));
+				}
+				self.engine_for(model_key(&request.source_language))?;
+				return Ok(json!({
+					"ok": true,
+					"engine": "builtin",
+					"note": missing_pack_note(&request.source_language),
+				}));
+			}
+			#[cfg(not(windows))]
+			if self.win_mode == "windows" {
+				return Err("Windows OCR is only available on Windows. Choose Auto or Built-in OCR in Options.".to_owned());
+			}
 			self.engine_for(model_key(&request.source_language))?;
-			return Ok(json!({ "ok": true }));
+			return Ok(json!({ "ok": true, "engine": "builtin" }));
 		}
 		if request.action != "ocr" {
 			return Err(format!("Unknown OCR action: {}", request.action));
 		}
-		recognize(
-			&request,
-			self.engine_for(model_key(&request.source_language))?,
-		)
+	recognize(&request, self)
 	}
+}
+
+/// Windows OCR pack tag for `language` (`language` itself off Windows).
+#[cfg(windows)]
+fn pack_tag(language: &str) -> &'static str {
+	super::winocr::tag_for(language)
+}
+
+/// Full install instructions shown when Windows-only mode has no pack.
+fn missing_pack_message(language: &str) -> String {
+	#[cfg(windows)]
+	let tag = pack_tag(language);
+	#[cfg(not(windows))]
+	let tag = language;
+	format!(
+		"Windows OCR pack for {language} ({tag}) is not installed. Install it via Settings > Time & language > Language & region — or use Install pack / Auto / Built-in in Options."
+	)
+}
+
+/// Short note shown (status detail) when Auto falls back to built-in OCR.
+fn missing_pack_note(language: &str) -> String {
+	#[cfg(windows)]
+	let tag = pack_tag(language);
+	#[cfg(not(windows))]
+	let tag = language;
+	format!(
+		"Windows OCR pack for {tag} not installed — using built-in OCR. Install the pack in Windows Settings > Time & language > Language & region to speed up OCR."
+	)
 }
 
 /// Map source language to OCR model key.
@@ -119,7 +242,7 @@ pub fn path_str(path: &Path) -> Result<&str, String> {
 /// `detect_with_options(50,960,0.6,0.3,1.6,false,false, OcrOptions{use_doc_orientation:false,..})`.
 /// 50px padding + 960 det limit. `blocks`: `id=uuid::Uuid::new_v4`, `text`, `confidence=text_score`,
 /// `polygon=box_points [x,y]`. `imageWidth`/`imageHeight` crop size.
-pub fn recognize(request: &Request, engine: &mut OcrLite) -> Result<Value, String> {
+pub fn recognize(request: &Request, state: &mut EngineState) -> Result<Value, String> {
 	let bytes = BASE64
 		.decode(&request.image_base64)
 		.map_err(|e| e.to_string())?;
@@ -134,6 +257,32 @@ pub fn recognize(request: &Request, engine: &mut OcrLite) -> Result<Value, Strin
 		return Err("Selected rectangle is outside the captured image.".to_owned());
 	}
 	let crop = image.crop_imm(x, y, width, height).to_rgb8();
+	// Windows OCR fast path (unless the user forced Built-in); ppocr below
+	// is the Auto/no-pack/non-Windows fallback. Forced Windows with no
+	// pack errors with install instructions instead of silently switching.
+	#[cfg(windows)]
+	if state.win_mode != "builtin" {
+		match state.try_windows(&request.source_language, &crop) {
+			Ok(Some(value)) => return Ok(value),
+			Ok(None) => {
+				if state.win_mode == "windows" {
+					return Err(missing_pack_message(&request.source_language));
+				}
+			}
+			Err(error) => {
+				eprintln!("[ocr] windows ocr failed: {error}");
+				if state.win_mode == "windows" {
+					return Err(format!("Windows OCR failed: {error}"));
+				}
+				// Auto: fall through to ppocr below.
+			}
+		}
+	}
+	#[cfg(not(windows))]
+	if state.win_mode == "windows" {
+		return Err("Windows OCR is only available on Windows. Choose Auto or Built-in OCR in Options.".to_owned());
+	}
+	let engine = state.engine_for(model_key(&request.source_language))?;
 	let result = engine
 		.detect_with_options(
 			&crop,

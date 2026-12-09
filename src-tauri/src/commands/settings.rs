@@ -41,6 +41,18 @@ pub fn load_settings(app: AppHandle) -> Result<AppSettings, String> {
 		shortcut: stored
 			.shortcut
 			.unwrap_or_else(|| DEFAULT_CAPTURE_SHORTCUT.to_owned()),
+		// Unknown/missing values (older or hand-edited files) mean `auto`.
+		ocr_engine: stored
+			.ocr_engine
+			.filter(|engine| matches!(engine.as_str(), "auto" | "windows" | "builtin"))
+			.unwrap_or_else(|| crate::types::default_ocr_engine()),
+		// Per-language overrides: keep only known engine values.
+		ocr_engine_by_language: stored
+			.ocr_engine_by_language
+			.unwrap_or_default()
+			.into_iter()
+			.filter(|(_, engine)| matches!(engine.as_str(), "auto" | "windows" | "builtin"))
+			.collect(),
 		translation_config: TranslationConfig {
 			api_key: load_api_key(&provider),
 			provider,

@@ -16,6 +16,8 @@ pub mod engine;
 pub mod models;
 pub mod ort;
 pub mod protocol;
+#[cfg(windows)]
+pub mod winocr;
 
 pub use engine::EngineState;
 pub use protocol::Request;
@@ -26,6 +28,15 @@ use std::io::{self, BufRead, Write};
 /// Initialize `ort` and the engine. `ort` panics on a missing/failed native
 /// library, so convert that into a normal error the caller can display.
 fn initialize() -> Result<EngineState, String> {
+	// WinRT (Windows OCR) requires COM; MTA matches the agile engine objects.
+	// Already-initialized with another apartment is fine too, hence ignoring Err.
+	#[cfg(windows)]
+	unsafe {
+		let _ = windows::Win32::System::Com::CoInitializeEx(
+			None,
+			windows::Win32::System::Com::COINIT_MULTITHREADED,
+		);
+	}
 	ort::configure()?;
 	std::panic::catch_unwind(std::panic::AssertUnwindSafe(EngineState::new))
 		.unwrap_or_else(|_| Err("ONNX Runtime initialization panicked".to_owned()))

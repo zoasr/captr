@@ -56,7 +56,8 @@ pub fn run() {
 			commands::settings::load_settings,
 			commands::settings::save_settings,
 			commands::settings::set_capture_shortcut,
-			commands::open_url::open_external_url
+			commands::open_url::open_external_url,
+			commands::open_url::install_ocr_pack
 		])
 		.run(tauri::generate_context!())
 		.expect("error while running Captr");

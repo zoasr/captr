@@ -6,9 +6,13 @@
 use crate::types::{OcrBlock, Rect, TranslationConfig};
 use serde_json::Value;
 
-/// `{ "action": "warm", "sourceLanguage": source_language }`.
-pub fn warm_ocr(source_language: &str) -> Value {
-	serde_json::json!({ "action": "warm", "sourceLanguage": source_language })
+/// `{ "action": "warm", "sourceLanguage", "ocrEngine" }`.
+pub fn warm_ocr(source_language: &str, ocr_engine: &str) -> Value {
+	serde_json::json!({
+		"action": "warm",
+		"sourceLanguage": source_language,
+		"ocrEngine": ocr_engine
+	})
 }
 
 /// `{ "action": "warm", "sourceLanguage", "targetLanguage", "translationConfig" }`.

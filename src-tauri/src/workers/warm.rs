@@ -22,6 +22,7 @@ pub fn warm_workers(
 	source: &str,
 	target: &str,
 	config: &TranslationConfig,
+	ocr_engine: &str,
 ) -> Result<(), String> {
 	let ocr = workers.ocr.clone();
 	let translation = workers.translation.clone();
@@ -30,6 +31,7 @@ pub fn warm_workers(
 	let ocr_status = status.clone();
 	let translation_status = status.clone();
 	let ocr_source = source.to_owned();
+	let ocr_engine = ocr_engine.to_owned();
 	let translation_source = source.to_owned();
 	let translation_target = target.to_owned();
 	let translation_config = config.clone();
@@ -38,9 +40,17 @@ pub fn warm_workers(
 	let translation_ready_detail = format!("{source} → {target} loaded");
 	let ocr_job = std::thread::spawn(move || {
 		set_status(&ocr_app, &ocr_status, true, "warming", &ocr_detail);
-		let result = call_worker(&ocr, protocol::warm_ocr(&ocr_source));
+		let result = call_worker(&ocr, protocol::warm_ocr(&ocr_source, &ocr_engine));
 		match &result {
-			Ok(_) => set_status(&ocr_app, &ocr_status, true, "ready", "OCR models loaded"),
+			// Worker may attach a `note` (e.g. Windows pack missing in Auto
+			// mode); surface it as the status detail instead of the generic text.
+			Ok(value) => {
+				let detail = value
+					.get("note")
+					.and_then(|v| v.as_str())
+					.unwrap_or("OCR models loaded");
+				set_status(&ocr_app, &ocr_status, true, "ready", detail)
+			}
 			Err(error) => set_status(&ocr_app, &ocr_status, true, "error", error),
 		}
 		result
