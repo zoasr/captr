@@ -37,6 +37,21 @@ export type InstalledPackage = {
   targetLanguage: string;
 };
 
+/** `install-progress` event payload while an Argos package downloads/installs.
+ *  `percent`/`totalBytes` are null when the server sends no Content-Length. */
+export type InstallProgress = {
+  stage: "index" | "downloading" | "extracting";
+  sourceLanguage: string;
+  targetLanguage: string;
+  downloadedBytes: number;
+  totalBytes: number | null;
+  percent: number | null;
+};
+
+/** OCR engine: Windows OCR if its pack is installed (`auto`), Windows OCR
+ *  only (errors if the pack is missing), or built-in ppocr. */
+export type OcrEnginePref = "auto" | "windows" | "builtin";
+
 export type AppSettings = {
   sourceLanguage: string;
   targetLanguage: string;
@@ -45,6 +60,9 @@ export type AppSettings = {
   translationConfig: TranslationConfig;
   /** Global capture shortcut accelerator (global-hotkey format); "" = disabled. */
   shortcut: string;
+  ocrEngine: OcrEnginePref;
+  /** Per-source-language OCR engine overrides; absent languages use `ocrEngine`. */
+  ocrEngineByLanguage: Partial<Record<string, OcrEnginePref>>;
 };
 
 export type OverlaySession = {

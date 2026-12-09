@@ -5,14 +5,14 @@ import { DEFAULT_SHORTCUT, DEFAULT_TRANSLATION_CONFIG } from "../../constants";
 import { useWorkerStatus } from "../../hooks/useWorkerStatus";
 import type { LanguageOptionState } from "@/components/ui/LanguageSelect";
 import { PILL, type Dock } from "../../lib/geometry";
-import type { AppSettings, InstalledPackage, OverlaySession, Rect, TranslationConfig } from "../../types";
+import type { AppSettings, InstallProgress, InstalledPackage, OcrEnginePref, OverlaySession, Rect, TranslationConfig } from "../../types";
 import { FullPanel } from "./FullPanel";
 import { OptionsPanel } from "./OptionsPanel";
 import { PeekPanel } from "./PeekPanel";
 import { PillPanel } from "./PillPanel";
 import { PrimaryPanel } from "./PrimaryPanel";
 import { StatusPanel } from "./StatusPanel";
-import { StatusToasts } from "./StatusToasts";
+import { StatusToasts, installProgressLabel } from "./StatusToasts";
 import { useToolbarPanel } from "./useToolbarPanel";
 
 export function Toolbar() {
@@ -32,9 +32,15 @@ export function Toolbar() {
   const [installed, setInstalled] = useState<InstalledPackage[]>([]);
   const [packagesLoaded, setPackagesLoaded] = useState(false);
   const [installBusy, setInstallBusy] = useState(false);
+  const [installProgress, setInstallProgress] = useState<InstallProgress | null>(null);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [savedDock, setSavedDock] = useState<Dock>("none");
   const [shortcut, setShortcut] = useState(DEFAULT_SHORTCUT);
+  const [ocrEngineDefault, setOcrEngineDefault] = useState<OcrEnginePref>("auto");
+  const [ocrEngineByLang, setOcrEngineByLang] = useState<Partial<Record<string, OcrEnginePref>>>({});
+  const [ocrPackBusy, setOcrPackBusy] = useState(false);
+  /** Effective engine for the current source language (override ?? default). */
+  const ocrEngine = ocrEngineByLang[source] ?? ocrEngineDefault;
   // Latest capture handler for the once-registered global-shortcut listener;
   // reassigned every render below so it never reads stale React state.
   const captureRef = useRef(() => {});
@@ -48,6 +54,7 @@ export function Toolbar() {
     expanded,
     dragging,
     setDropdownOpen,
+    setOptionsHeight,
     setToastCount,
     setHover,
     holdPointer,
@@ -72,6 +79,10 @@ export function Toolbar() {
         setTarget(saved.targetLanguage);
         setLiveMode(saved.liveMode);
         setShortcut(saved.shortcut ?? DEFAULT_SHORTCUT);
+        setOcrEngineDefault(
+          saved.ocrEngine === "windows" || saved.ocrEngine === "builtin" ? saved.ocrEngine : "auto",
+        );
+        setOcrEngineByLang(saved.ocrEngineByLanguage ?? {});
         setSavedDock(saved.dock);
         setTranslationConfig({ ...DEFAULT_TRANSLATION_CONFIG, ...saved.translationConfig });
       })
@@ -94,11 +105,13 @@ export function Toolbar() {
         dock,
         translationConfig,
         shortcut,
+        ocrEngine: ocrEngineDefault,
+        ocrEngineByLanguage: ocrEngineByLang,
       };
       void invoke("save_settings", { settings }).catch((e) => setError(String(e)));
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [source, target, liveMode, dock, translationConfig, shortcut, settingsLoaded]);
+  }, [source, target, liveMode, dock, translationConfig, shortcut, ocrEngineDefault, ocrEngineByLang, settingsLoaded]);
 
   useEffect(() => {
     invoke<InstalledPackage[]>("list_translation_packages")
@@ -110,6 +123,8 @@ export function Toolbar() {
   async function installPackage() {
     if (!target || installBusy) return;
     setInstallBusy(true);
+    // Show the bar/spinner immediately; Rust events refine it per chunk.
+    setInstallProgress({ stage: "index", sourceLanguage: source, targetLanguage: target, downloadedBytes: 0, totalBytes: null, percent: null });
     setError("");
     setNotice("");
     try {
@@ -122,6 +137,7 @@ export function Toolbar() {
         sourceLanguage: source,
         targetLanguage: target,
         translationConfig,
+        ocrEngine,
       });
       // `prepare` here does not re-run the language/config effect, so reflect
       // the successful warm-up ourselves or the button stays disabled.
@@ -129,8 +145,10 @@ export function Toolbar() {
       setNotice(message || `Local model installed: ${source} → ${target}.`);
     } catch (e) {
       setError(String(e));
+    } finally {
+      setInstallBusy(false);
+      setInstallProgress(null);
     }
-    setInstallBusy(false);
   }
 
   useEffect(() => {
@@ -152,6 +170,7 @@ export function Toolbar() {
         void refreshRegion();
       }),
       listen<string>("live-error", ({ payload }) => setError(payload)),
+      listen<InstallProgress>("install-progress", ({ payload }) => setInstallProgress(payload)),
       // Global shortcut press (Rust emits this): route through the ref so the
       // handler always sees current language/ready/busy state.
       listen("capture-shortcut", () => captureRef.current()),
@@ -178,7 +197,7 @@ export function Toolbar() {
     // still typing an endpoint/key; local warm-up starts immediately.
     const timer = window.setTimeout(
       () => {
-        invoke("prepare", { sourceLanguage: source, targetLanguage: target, translationConfig })
+        invoke("prepare", { sourceLanguage: source, targetLanguage: target, translationConfig, ocrEngine })
           .then(() => {
             if (cancelled) return;
             setReady(true);
@@ -196,12 +215,12 @@ export function Toolbar() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [source, target, translationConfig]);
+  }, [source, target, translationConfig, ocrEngine]);
 
   // Reserve window space below the panel for the separate toast stack.
   useEffect(() => {
-    setToastCount((error ? 1 : 0) + (notice ? 1 : 0));
-  }, [error, notice, setToastCount]);
+    setToastCount((error ? 1 : 0) + (notice ? 1 : 0) + (installProgress ? 1 : 0));
+  }, [error, notice, installProgress, setToastCount]);
 
   async function selectArea(initialRect?: Rect | null) {
     setBusy(true);
@@ -237,6 +256,38 @@ export function Toolbar() {
 
   /** Register the new accelerator in Rust first; only persist (via the save
    *  effect) once registration succeeded, so state never claims a dead combo. */
+  /** Engine choice applies to the current source language only. */
+  function updateOcrEngine(pref: OcrEnginePref) {
+    setOcrEngineByLang((prev) => ({ ...prev, [source]: pref }));
+  }
+
+  function clearOcrEngineOverride() {
+    setOcrEngineByLang((prev) => {
+      const next = { ...prev };
+      delete next[source];
+      return next;
+    });
+  }
+
+  /** Install the Windows OCR pack for the source language (elevated,
+   *  UAC prompt in the OS), then re-warm so the new pack is picked up. */
+  async function installOcrPack() {
+    if (ocrPackBusy) return;
+    setOcrPackBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const message = await invoke<string>("install_ocr_pack", { language: source });
+      setNotice(message);
+      if (target) {
+        await invoke("prepare", { sourceLanguage: source, targetLanguage: target, translationConfig, ocrEngine });
+      }
+    } catch (e) {
+      setError(String(e));
+    }
+    setOcrPackBusy(false);
+  }
+
   async function updateShortcut(next: string) {
     const normalized = await invoke<string>("set_capture_shortcut", { shortcut: next });
     setShortcut(normalized);
@@ -280,7 +331,9 @@ export function Toolbar() {
   const captureLabel = busy
     ? "Capturing…"
     : installBusy
-      ? "Installing…"
+      ? installProgress
+        ? installProgressLabel(installProgress)
+        : "Installing…"
       : needsLocalInstall
         ? `Install ${source} → ${target}`
         : !target
@@ -360,8 +413,8 @@ export function Toolbar() {
       data-status={panelStatus}
       data-dragging={dragging ? true : undefined}
       onPointerDownCapture={(event) => {
-        // Only the grip handle starts a move (its data-drag-handle marker);
-        // anywhere else a press is a click, not a held drag.
+        // Only the grip handle starts a move (its data-drag-handle marker,
+        // a native Tauri drag region); anywhere else a press is a click.
         if ((event.target as HTMLElement).closest("[data-drag-handle]")) holdPointer();
       }}
       onPointerEnter={() => {
@@ -373,7 +426,7 @@ export function Toolbar() {
         setPeek(false);
       }}
     >
-      <FullPanel open={showFull}>
+      <FullPanel open={showFull} onHeightChange={setOptionsHeight}>
         <PrimaryPanel
           {...shared}
           optionsOpen={optionsOpen}
@@ -392,17 +445,24 @@ export function Toolbar() {
           onInstall={() => void installPackage()}
           onShortcutChange={(next) => updateShortcut(next)}
           shortcut={shortcut}
+          ocrEngine={ocrEngine}
+          onOcrEngineChange={updateOcrEngine}
+          ocrEngineOverridden={source in ocrEngineByLang}
+          onClearOcrEngineOverride={clearOcrEngineOverride}
+          onMakeOcrEngineDefault={() => setOcrEngineDefault(ocrEngine)}
+          onInstallOcrPack={() => void installOcrPack()}
+          ocrPackBusy={ocrPackBusy}
           onDropdownOpenChange={setDropdownOpen}
           serviceState={serviceState}
         />
         <StatusPanel live={live} status={status} />
-        {/* Anchored to the panel's real bottom (below the hanging status
-            slip), not the window bottom, so shape/grow slack can't push
-            toasts away from the panel. */}
+        {/* In-flow below the status slip (flex column in FullPanel), so
+            toasts always sit directly under the panel stack. */}
         <StatusToasts
-          className="absolute inset-x-2 top-[142px]"
+          className="relative mx-2 shrink-0"
           error={error}
           notice={notice}
+          progress={installProgress}
           onDismissError={() => setError("")}
           onDismissNotice={() => setNotice("")}
         />
@@ -426,6 +486,7 @@ export function Toolbar() {
           style={{ top: PILL.height + 6 }}
           error={error}
           notice={notice}
+          progress={installProgress}
           onDismissError={() => setError("")}
           onDismissNotice={() => setNotice("")}
         />

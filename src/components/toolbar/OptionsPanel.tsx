@@ -1,9 +1,9 @@
 import { useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, LoaderCircle } from "lucide-react";
 import { DEFAULT_TRANSLATION_CONFIG } from "@/constants";
 import { panelMotionClass, panelOpenClass, usePresence } from "@/lib/motion";
-import type { InstalledPackage, TranslationConfig } from "@/types";
+import type { InstalledPackage, OcrEnginePref, TranslationConfig } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BlockSurface } from "@/components/ui/BlockSurface";
@@ -87,6 +87,13 @@ async function openKeyPage(url: string) {
 
 const PROVIDERS = PROVIDER_GROUPS.flatMap((group) => group.providers);
 
+/** OCR engine choices (`value` is the wire pref sent to the worker). */
+const OCR_ENGINES = [
+  { value: "auto", label: "Auto", hint: "Windows OCR if installed, else built-in" },
+  { value: "windows", label: "Windows OCR", hint: "Fastest · needs the language pack installed" },
+  { value: "builtin", label: "Built-in OCR", hint: "ppocr models · best accuracy on small/code text" },
+] as const;
+
 const PROVIDER_ENDPOINTS: Partial<Record<TranslationConfig["provider"], string>> = {
   openai: DEFAULT_TRANSLATION_CONFIG.endpoint,
   libretranslate: "https://libretranslate.com",
@@ -110,6 +117,17 @@ type Props = {
   shortcut: string;
   /** Register + persist a new accelerator; rejects when registration fails. */
   onShortcutChange: (shortcut: string) => Promise<void>;
+  ocrEngine: OcrEnginePref;
+  /** Engine choice is stored per source language (see `source`). */
+  onOcrEngineChange: (engine: OcrEnginePref) => void;
+  /** True when the current source language has its own stored override. */
+  ocrEngineOverridden: boolean;
+  onClearOcrEngineOverride: () => void;
+  /** Promote the current effective engine to the global default. */
+  onMakeOcrEngineDefault: () => void;
+  /** Install the Windows OCR pack for `source` (elevated/UAC). */
+  onInstallOcrPack: () => void;
+  ocrPackBusy: boolean;
   /** Lets the toolbar grow its window so the popup gets its natural height. */
   onDropdownOpenChange?: (open: boolean) => void;
   /** Live reachability of the selected online provider, from the prepare probe. */
@@ -127,6 +145,13 @@ export function OptionsPanel({
   onInstall,
   shortcut,
   onShortcutChange,
+  ocrEngine,
+  onOcrEngineChange,
+  ocrEngineOverridden,
+  onClearOcrEngineOverride,
+  onMakeOcrEngineDefault,
+  onInstallOcrPack,
+  ocrPackBusy,
   onDropdownOpenChange,
   serviceState,
 }: Props) {
@@ -191,10 +216,101 @@ export function OptionsPanel({
   return (
     <div
       data-open={entered ? true : undefined}
-      className={`${panelMotionClass} ${panelOpenClass} -translate-y-2 data-open:translate-y-0 island-surface block-backed absolute inset-x-0 top-0 bottom-0 z-10 overflow-clip p-3`}
+      className={`${panelMotionClass} ${panelOpenClass} -translate-y-2 data-open:translate-y-0 island-surface block-backed relative z-10 min-h-0 flex-1 overflow-clip p-3`}
     >
       <BlockSurface />
       <div className="relative flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <span className="w-[92px] shrink-0 text-[10px] text-island-faint">
+            OCR engine
+          </span>
+          <Select
+            items={OCR_ENGINES}
+            value={ocrEngine}
+            onOpenChange={onDropdownOpenChange}
+            onValueChange={(engine) => {
+              if (engine) onOcrEngineChange(engine as OcrEnginePref);
+            }}
+          >
+            <SelectTrigger
+              aria-label="OCR engine"
+              size="sm"
+              className="h-7 min-w-0 flex-1 rounded-[8px] border-[var(--select-trigger-edge)] bg-[var(--select-trigger-fill)] px-2 text-[11px] text-island-ink focus-visible:border-brand/60 focus-visible:ring-2 focus-visible:ring-brand/25 dark:bg-[var(--select-trigger-fill)]"
+            >
+              <SelectValue>
+                {(value: string | null) => {
+                  const engine = OCR_ENGINES.find((e) => e.value === value);
+                  return <span className="min-w-0 flex-1 truncate text-left">{engine?.label}</span>;
+                }}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent
+              align="start"
+              alignItemWithTrigger={false}
+              className="w-max min-w-56 max-w-[calc(100vw-16px)] border border-white/10 bg-[var(--select-popup-fill)] text-island-ink shadow-lg backdrop-blur-xl [&_[data-slot=select-item]]:text-[11px]"
+            >
+              {OCR_ENGINES.map((engine) => (
+                <SelectItem key={engine.value} value={engine.value} className="py-1.5 pr-10">
+                  <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                    <span className="truncate">{engine.label}</span>
+                    <span className="truncate text-[9px] font-normal text-island-faint">{engine.hint}</span>
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <p className="pl-[100px] text-[9px] text-island-faint">
+          Applies to source language “{source}” only.
+          {ocrEngineOverridden && (
+            <>
+              {" "}
+              <Button
+                variant="link"
+                size="xs"
+                className="h-auto p-0 text-[10px]"
+                onClick={onClearOcrEngineOverride}
+              >
+                Clear override
+              </Button>
+            </>
+          )}{" "}
+          <Button
+            variant="link"
+            size="xs"
+            className="h-auto p-0 text-[10px]"
+            onClick={onMakeOcrEngineDefault}
+          >
+            Make default for all languages
+          </Button>
+        </p>
+        {ocrEngine !== "builtin" && (
+          <p className="pl-[100px] text-[9px] text-island-faint">
+            Windows OCR needs its language pack for “{source}”. Missing it?{" "}
+            <Button
+              variant="link"
+              size="xs"
+              className="h-auto p-0 text-[10px]"
+              onClick={onInstallOcrPack}
+              disabled={ocrPackBusy}
+            >
+              <ExternalLink className="size-3" aria-hidden="true" />
+              {ocrPackBusy ? "Installing…" : "Install pack (admin)"}
+            </Button>{" "}
+            or{" "}
+            <Button
+              variant="link"
+              size="xs"
+              className="h-auto p-0 text-[10px]"
+              onClick={() => void openKeyPage("ms-settings:regionlanguage")}
+            >
+              Open language settings
+            </Button>{" "}
+            → Add a language → tick “Optical character recognition”. In Auto, Captr uses the
+            built-in engine until the pack is installed.
+          </p>
+        )}
+
         <div className="flex items-center gap-2">
           <span className="w-[92px] shrink-0 text-[10px] text-island-faint">
             Provider
@@ -397,7 +513,14 @@ export function OptionsPanel({
               onClick={onInstall}
               disabled={!target || installBusy}
             >
-              {installBusy ? "Installing…" : `Install ${source} → ${target || "target"}`}
+              {installBusy ? (
+                <>
+                  <LoaderCircle className="animate-spin" aria-hidden="true" />
+                  {"Installing…"}
+                </>
+              ) : (
+                `Install ${source} → ${target || "target"}`
+              )}
             </Button>
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <span className="text-[9px] text-island-faint">
