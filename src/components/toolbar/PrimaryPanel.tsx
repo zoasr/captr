@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BlockSurface } from "@/components/ui/BlockSurface";
 import {
@@ -192,7 +193,7 @@ export function PrimaryPanel({
           disabled={primaryDisabled}
           title={captureLabel}
         >
-          {needsLocalInstall || installBusy ? <DownloadIcon /> : <CropIcon />}
+          {installBusy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : needsLocalInstall ? <DownloadIcon /> : <CropIcon />}
           <span className="truncate">{captureLabel}</span>
         </SpringButton>
 

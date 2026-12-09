@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from "react";
-import { CircleCheck, CircleX, X } from "lucide-react";
+import { CircleCheck, CircleX, LoaderCircle, X } from "lucide-react";
+import type { InstallProgress } from "@/types";
 import { panelMotionClass, panelOpenClass, usePresence } from "@/lib/motion";
 import { BlockSurface } from "@/components/ui/BlockSurface";
 import { Button } from "@/components/ui/button";
@@ -74,6 +75,51 @@ function ToastItem({
   );
 }
 
+const mb = (bytes: number) => `${(bytes / 1_048_576).toFixed(1)} MB`;
+
+/** One-line install status, e.g. "Downloading 12.3 / 98.4 MB (13%)". */
+export function installProgressLabel(p: InstallProgress): string {
+	const pair = `${p.sourceLanguage} → ${p.targetLanguage}`;
+	if (p.stage === "index") return `Fetching package index for ${pair}…`;
+	if (p.stage === "extracting") return `Extracting ${pair}…`;
+	const detail = p.totalBytes
+		? `${mb(p.downloadedBytes)} / ${mb(p.totalBytes)}${p.percent != null ? ` (${p.percent}%)` : ""}`
+		: `${mb(p.downloadedBytes)} downloaded`;
+	return `Downloading ${pair} · ${detail}`;
+}
+
+function ProgressItem({ progress }: { progress: InstallProgress }) {
+	const label = installProgressLabel(progress);
+	return (
+		<div
+			role="status"
+			aria-label={label}
+			aria-valuemin={0}
+			aria-valuemax={100}
+			aria-valuenow={progress.percent ?? undefined}
+			className="relative overflow-hidden rounded-[6px]"
+		>
+			<BlockSurface />
+			<div className="relative z-10 flex flex-col gap-1.5 px-2.5 py-2">
+				<div className="flex items-center gap-2">
+					<LoaderCircle className="size-3.5 shrink-0 animate-spin text-island-muted" aria-hidden="true" />
+					<span className="min-w-0 flex-1 truncate text-[10px] leading-snug text-island-ink">{label}</span>
+					{progress.percent != null && (
+						<span className="shrink-0 text-[10px] font-medium text-island-muted tabular-nums">{progress.percent}%</span>
+					)}
+				</div>
+				<div className="h-1 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent ?? undefined}>
+					{progress.percent != null ? (
+						<div className="h-full rounded-full transition-[width] duration-200" style={{ width: `${progress.percent}%`, background: "var(--panel-accent)" }} />
+					) : (
+						<div className="install-indeterminate h-full w-1/3 rounded-full" style={{ background: "var(--panel-accent)" }} />
+					)}
+				</div>
+			</div>
+		</div>
+	);
+}
+
 /**
  * Separate status panel: error/success toasts stacked below the toolbar
  * panel (the window grows by TOAST_EXTRA_HEIGHT per toast so nothing
@@ -82,6 +128,7 @@ function ToastItem({
 export function StatusToasts({
   error,
   notice,
+  progress,
   onDismissError,
   onDismissNotice,
   className,
@@ -89,6 +136,8 @@ export function StatusToasts({
 }: {
   error: string;
   notice: string;
+  /** Active local-model install, or null. */
+  progress?: InstallProgress | null;
   onDismissError: () => void;
   onDismissNotice: () => void;
   /** Viewport positioning, e.g. `absolute inset-x-2 top-full mt-11` inside the panel. */
@@ -99,6 +148,7 @@ export function StatusToasts({
     <div className={`pointer-events-none z-40 flex flex-col gap-1.5 transition-[opacity] duration-200 ${className ?? ""}`} style={style}>
       <ToastItem open={Boolean(error)} tone="error" message={error} onDismiss={onDismissError} />
       <ToastItem open={Boolean(notice)} tone="success" message={notice} onDismiss={onDismissNotice} autoDismissMs={5000} />
+      {progress && <ProgressItem progress={progress} />}
     </div>
   );
 }

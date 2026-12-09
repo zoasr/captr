@@ -263,6 +263,15 @@
   }
 }
 
+/* Indeterminate install bar (index fetch / extracting / unknown size). */
+@keyframes install-indeterminate {
+	from { transform: translateX(-110%); }
+	to { transform: translateX(320%); }
+}
+.install-indeterminate {
+	animation: install-indeterminate 1.4s ease-in-out infinite;
+}
+
 @keyframes live-pulse {
   0%,
   100% {
@@ -320,6 +329,7 @@
 @media (prefers-reduced-motion: reduce) {
   .island-shimmer::after,
   .dock-preview-bar,
+  .install-indeterminate,
   .dock-hint-glow {
     animation: none !important;
   }

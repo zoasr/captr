@@ -1,4 +1,4 @@
-import { MousePointerClick, Radio } from "lucide-react";
+import { LoaderCircle, MousePointerClick, Radio } from "lucide-react";
 import { panelMotionClass, panelOpenClass, usePresence } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
 import { ArrowIcon, ClearIcon, CropIcon, DownloadIcon, ExpandIcon, GripIcon } from "@/components/ui/Icons";
@@ -153,7 +153,7 @@ export function PillPanel({
         onClick={onPrimary}
         disabled={primaryDisabled}
       >
-        {needsLocalInstall || installBusy ? <DownloadIcon /> : <CropIcon />}
+        {installBusy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : needsLocalInstall ? <DownloadIcon /> : <CropIcon />}
       </SpringButton>
       {hasRegion && (
         <Button variant="ghost" size="icon" className="size-7" title={clearLabel} aria-label={clearLabel} onClick={onClear}>
