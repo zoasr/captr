@@ -111,6 +111,15 @@ pub fn locate_patch(patch: &DynamicImage, image: &DynamicImage) -> Option<(Rect,
                 ));
             }
         }
+        // ponytail: scale 1.0 is the only candidate when it fits. Mean errors
+        // across scales are not comparable — a squashed template averages
+        // away misalignment and spuriously wins (half-size crop, ×2 chips).
+        // Other scales exist only for pixmaps at a different resolution than
+        // the screenshot, where 1.0 cannot fit at all; a poor 1.0 mean is
+        // rejected by calibrate's cutoff and falls back to monitor capture.
+        if scale == 1.0 && best.is_some() {
+            break;
+        }
     }
     let (mut rect, mut mean, step) = best?;
     // Refine around the coarse winner at step/8 so placement is not off by
@@ -126,17 +135,21 @@ pub fn locate_patch(patch: &DynamicImage, image: &DynamicImage) -> Option<(Rect,
             let big = grid(image, bw, bh);
             let small = grid(patch, gw, gh);
             let (cx, cy) = (rect.x / fine, rect.y / fine);
-            let radius = step / fine + 1;
+            // The coarse winner can be off by more than a cell when the patch
+            // nearly fills the window (few coarse candidates); cover every
+            // offset the patch could actually have (iw-pw / ih-ph).
+            let radius_x = (2 * step).max(iw - rect.width) / fine + 1;
+            let radius_y = (2 * step).max(ih - rect.height) / fine + 1;
             if let Some((bx, by, refined_mean)) = search_grid(
                 &big,
                 bw,
                 &small,
                 gw,
                 gh,
-                cx.saturating_sub(radius),
-                (cx + radius).min(bw - gw),
-                cy.saturating_sub(radius),
-                (cy + radius).min(bh - gh),
+                cx.saturating_sub(radius_x),
+                (cx + radius_x).min(bw - gw),
+                cy.saturating_sub(radius_y),
+                (cy + radius_y).min(bh - gh),
             ) {
                 rect.x = bx * fine;
                 rect.y = by * fine;
@@ -261,6 +274,15 @@ mod tests {
         // 240x200 is nowhere near the old fixed 2:1 template; it located ~150px off.
         let image = pattern_image(480, 360);
         assert_locates(&image, 120, 90, 240, 200);
+    }
+
+    #[test]
+    fn locates_near_window_sized_patch_at_native_scale() {
+        // Regression: patch 1903x918 in a 1922x1041 window — scale 1.0 has a
+        // single coarse candidate, and the squashed 0.5x template spuriously
+        // scored lower, cropping half the selection (chips at 2x width).
+        let image = pattern_image(480, 360);
+        assert_locates(&image, 16, 24, 460, 330);
     }
 
     #[test]
