@@ -56,7 +56,13 @@ pub fn run_live_loop(
     let mut last_error: Option<String> = None;
     let mut last_frame: Option<Vec<u8>> = None;
     let mut last_result: Option<u64> = None;
-    let mut tracked: Option<TrackedRegion> = None;
+    // Calibrate once per session (as documented): re-running it every frame
+    // on failure captured + template-matched every window each iteration,
+    // pinning a core and starving OCR. Failure permanently falls back to
+    // monitor capture below.
+    let mut tracked: Option<TrackedRegion> = frozen
+        .as_ref()
+        .and_then(|image| calibrate_tracking(image, rect).ok());
     loop {
         if !live.is_current(generation) {
             break;
@@ -69,11 +75,6 @@ pub fn run_live_loop(
                 match capture_tracked(tracked.as_ref().unwrap()) {
                     Ok(captured) => break captured,
                     Err(_) => tracked = None,
-                }
-            } else if let Some(image) = &frozen {
-                if let Ok(target) = calibrate_tracking(image, rect) {
-                    tracked = Some(target);
-                    continue;
                 }
             }
             // KDE may not enumerate X11 windows. Fall back to a monitor screenshot,

@@ -135,11 +135,11 @@ pub fn locate_patch(patch: &DynamicImage, image: &DynamicImage) -> Option<(Rect,
             let big = grid(image, bw, bh);
             let small = grid(patch, gw, gh);
             let (cx, cy) = (rect.x / fine, rect.y / fine);
-            // The coarse winner can be off by more than a cell when the patch
-            // nearly fills the window (few coarse candidates); cover every
-            // offset the patch could actually have (iw-pw / ih-ph).
-            let radius_x = (2 * step).max(iw - rect.width) / fine + 1;
-            let radius_y = (2 * step).max(ih - rect.height) / fine + 1;
+            // Local refinement only: ±2 coarse cells around the winner. (This
+            // previously covered every possible offset at fine resolution —
+            // billions of comparisons per window, pinning a CPU core.)
+            let radius_x = (2 * step) / fine + 1;
+            let radius_y = (2 * step) / fine + 1;
             if let Some((bx, by, refined_mean)) = search_grid(
                 &big,
                 bw,
@@ -185,7 +185,36 @@ pub fn calibrate_tracking(frozen: &DynamicImage, rect: Rect) -> Result<TrackedRe
     let (patch, _) = crop_region(frozen, rect)?;
     let mut best: Option<(u32, Rect, u64)> = None;
     let mut candidates = 0;
-    for window in Window::all().map_err(|e| format!("Could not enumerate windows: {e}"))? {
+    let mut windows = Window::all().map_err(|e| format!("Could not enumerate windows: {e}"))?;
+    // Only windows actually containing the selection can match (the patch was
+    // selected inside one) — capturing + template-matching every window on
+    // screen was seconds of CPU per calibration. Bounds are checked with a
+    // margin for coordinate-space differences; if nothing contains the
+    // selection center (e.g. Wayland), fall back to all windows.
+    let center = (
+        rect.x as i32 + (rect.width / 2) as i32,
+        rect.y as i32 + (rect.height / 2) as i32,
+    );
+    let contains_selection = |window: &Window| -> bool {
+        match (window.x(), window.y(), window.width(), window.height()) {
+            (Ok(wx), Ok(wy), Ok(ww), Ok(wh)) => {
+                let pad_x = ((ww as i32) * 15 / 100).max(16);
+                let pad_y = ((wh as i32) * 15 / 100).max(16);
+                center.0 >= wx - pad_x
+                    && center.0 <= wx + ww as i32 + pad_x
+                    && center.1 >= wy - pad_y
+                    && center.1 <= wy + wh as i32 + pad_y
+            }
+            _ => false,
+        }
+    };
+    if windows
+        .iter()
+        .any(|w| !is_own_window(w) && !w.is_minimized().unwrap_or(true) && contains_selection(w))
+    {
+        windows.retain(|w| contains_selection(w));
+    }
+    for window in windows {
         if is_own_window(&window) || window.is_minimized().unwrap_or(true) {
             continue;
         }
