@@ -65,6 +65,12 @@ cd captr
 corepack enable
 pnpm install
 
+# Stage gitignored bundle resources (OCR models + ONNX Runtime DLLs).
+# Required once after cloning: tauri.conf.json bundle.resources paths are
+# validated at compile time, so `tauri dev` fails without them
+# ("resource path `resources/models` doesn't exist"). Needs network + Python 3.
+./scripts/stage-resources.ps1
+
 # Desktop app (Vite + Tauri)
 pnpm tauri dev
 ```
