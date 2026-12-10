@@ -216,10 +216,11 @@ export function OptionsPanel({
   return (
     <div
       data-open={entered ? true : undefined}
-      className={`${panelMotionClass} ${panelOpenClass} -translate-y-2 data-open:translate-y-0 island-surface block-backed relative z-10 min-h-0 flex-1 overflow-clip p-3`}
+      className={`${panelMotionClass} ${panelOpenClass} -translate-y-2 data-open:translate-y-0 island-surface block-backed relative z-10 overflow-clip -mt-[2px] -mb-[2px] data-open:mt-0 data-open:mb-0 grid grid-rows-[0fr] data-open:grid-rows-[1fr]`}
     >
       <BlockSurface />
-      <div className="relative flex flex-col gap-2">
+      <div className="min-h-0 overflow-hidden">
+      <div className="relative flex flex-col gap-2 p-3">
         <div className="flex items-center gap-2">
           <span className="w-[92px] shrink-0 text-[10px] text-island-faint">
             OCR engine
@@ -247,7 +248,7 @@ export function OptionsPanel({
             <SelectContent
               align="start"
               alignItemWithTrigger={false}
-              className="w-max min-w-56 max-w-[calc(100vw-16px)] border border-white/10 bg-[var(--select-popup-fill)] text-island-ink shadow-lg backdrop-blur-xl [&_[data-slot=select-item]]:text-[11px]"
+              className="w-max min-w-56 max-w-[calc(100vw-16px)] border border-white/10 bg-[var(--select-popup-fill)] text-island-ink [&_[data-slot=select-item]]:text-[11px]"
             >
               {OCR_ENGINES.map((engine) => (
                 <SelectItem key={engine.value} value={engine.value} className="py-1.5 pr-10">
@@ -348,7 +349,7 @@ export function OptionsPanel({
             <SelectContent
               align="start"
               alignItemWithTrigger={false}
-              className="w-max min-w-56 max-w-[calc(100vw-16px)] border border-white/10 bg-[var(--select-popup-fill)] text-island-ink shadow-lg backdrop-blur-xl [&_[data-slot=select-item]]:text-[11px]"
+              className="w-max min-w-56 max-w-[calc(100vw-16px)] border border-white/10 bg-[var(--select-popup-fill)] text-island-ink [&_[data-slot=select-item]]:text-[11px]"
             >
               {PROVIDER_GROUPS.map((group) => (
                 <SelectGroup key={group.label}>
@@ -542,6 +543,7 @@ export function OptionsPanel({
             </div>
           </>
         )}
+      </div>
       </div>
     </div>
   );

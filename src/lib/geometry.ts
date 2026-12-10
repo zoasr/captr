@@ -9,29 +9,34 @@ export type Geometry = {
 export const DEFAULT_DOCK: Dock = "right";
 /** 98px control card + 2px gap + 38px status slip + 6px breathing room. */
 export const FULL: Shape = { width: 340, height: 144 };
-/** Fallback window size while options are opening, before FullPanel's
- *  ResizeObserver reports the flex stack's natural height (shapeFor's
- *  optionsHeight). The measured height replaces this on the next frame. */
+/** Fixed window size while options are open. The card's height animates in
+ *  CSS (grid rows) inside it; sized to cover the tallest provider variant. */
 export const FULL_OPTIONS: Shape = { width: 340, height: 580 };
 export const PILL: Shape = { width: 332, height: 48 };
 /** Resting dock: a short tab parked flush on a screen edge at any monitor size. */
 export const RAIL_THICKNESS = 44;
 export const TAB_LENGTH = 120;
 export const RAIL_MARGIN = 24;
-export const MOTION_MS = 140;
-/** Grace before a docked peek retracts; must exceed MOTION_MS so the
- *  resize animation isn't fought by a retract/reveal cycle. */
+/** Grace before a docked peek retracts on pointer-leave. */
 export const PEEK_LEAVE_MS = 200;
+/** CSS presence exit (--card-duration / usePresence default). Window
+ *  shrinks wait this long so outgoing panels finish their CSS exit in the
+ *  old window; grows resize instantly and entrances play in the new one. */
+export const PANEL_EXIT_MS = 280;
 export const EDGE_SNAP = 12;
 
 /** Extra window height while a Base UI Select popup is open, so the portal
- *  popup gets its natural height instead of being clipped/scrolled by the
- *  small FULL/PILL window. Sized for the tallest popup (14 language rows);
- *  the options window only needs room for the provider/engine rows. */
-export const DROPDOWN_EXTRA_HEIGHT = 600;
-export const OPTIONS_DROPDOWN_EXTRA_HEIGHT = 180;
+ *  popup isn't clipped by the small FULL/PILL window. Popups are height-
+ *  capped and scroll internally (select.tsx max-h 15rem), so this only
+ *  needs the capped popup plus its offset below the trigger. */
+export const DROPDOWN_EXTRA_HEIGHT = 260;
+export const OPTIONS_DROPDOWN_EXTRA_HEIGHT = 120;
 /** Window height reserved per visible status toast, below the panel. */
 export const TOAST_EXTRA_HEIGHT = 68;
+/** Extra window height when the status bar's second detail line is open
+ *  (two 10px lines + gap/padding over the 38px slip). Only FULL-based
+ *  shapes grow — pill/peek rail keep their fixed heights. */
+export const STATUS_DETAIL_EXTRA_HEIGHT = 32;
 
 /** A docked panel rests as a screen-edge rail, reveals a card on hover, and
  *  pins that card open when expanded. */
@@ -43,24 +48,25 @@ export function shapeFor(
   peek = false,
   monitor?: Geometry,
   toastCount = 0,
-  optionsHeight?: number,
   dropdownOpen = false,
+  detailOpen = false,
 ): Shape {
-  const grow = (shape: Shape, extra = DROPDOWN_EXTRA_HEIGHT): Shape => {
-    const add = (dropdownOpen ? extra : 0) + toastCount * TOAST_EXTRA_HEIGHT;
+  const grow = (shape: Shape, extra = DROPDOWN_EXTRA_HEIGHT, includeDetail = false): Shape => {
+    const add =
+      (dropdownOpen ? extra : 0) +
+      toastCount * TOAST_EXTRA_HEIGHT +
+      (includeDetail && detailOpen ? STATUS_DETAIL_EXTRA_HEIGHT : 0);
     return add ? { ...shape, height: shape.height + add } : shape;
   };
-  // Dynamic height: the measured flex-stack height already includes any
-  // in-flow toasts, so no toast grow is added on this branch (dropdown extra
-  // still applies, on top of the measured height).
+  // Fixed token height (no JS layout measurement): the options card
+  // animates its in-flow height in CSS (grid 0fr->1fr) inside this window;
+  // any slack is transparent space below the stack in the window.
   if (optionsOpen) {
-    return optionsHeight
-      ? { ...FULL_OPTIONS, height: optionsHeight + (dropdownOpen ? OPTIONS_DROPDOWN_EXTRA_HEIGHT : 0) }
-      : grow(FULL_OPTIONS, OPTIONS_DROPDOWN_EXTRA_HEIGHT);
+    return grow(FULL_OPTIONS, OPTIONS_DROPDOWN_EXTRA_HEIGHT);
   }
   if (dock !== "none") {
-    if (expanded) return grow(collapsed ? PILL : FULL);
-    if (peek) return grow(FULL);
+    if (expanded) return grow(collapsed ? PILL : FULL, DROPDOWN_EXTRA_HEIGHT, !collapsed);
+    if (peek) return grow(FULL, DROPDOWN_EXTRA_HEIGHT, true);
     const vertical = dock === "left" || dock === "right";
     if (!monitor) return vertical ? { width: 40, height: TAB_LENGTH } : { width: TAB_LENGTH, height: 40 };
     const scale = monitor.scaleFactor || 1;
@@ -71,7 +77,7 @@ export function shapeFor(
     const thickness = Math.max(32, Math.min(RAIL_THICKNESS, Math.round(short * 0.045)));
     return vertical ? { width: thickness, height: length } : { width: length, height: thickness };
   }
-  return grow(collapsed ? PILL : FULL);
+  return grow(collapsed ? PILL : FULL, DROPDOWN_EXTRA_HEIGHT, !collapsed);
 }
 
 /** Rail or card: both sit flush against the chosen edge and run along it.
@@ -107,8 +113,6 @@ export function dockPosition(
   if (dock === "bottom") return { x: clampX(centerX), y: clampY(y + monitor.size.height - height) };
   return { x: clampX(centerX), y: clampY(centerY) };
 }
-
-export const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 
 function edgesWithin(
   gaps: Record<Exclude<Dock, "none">, number>,

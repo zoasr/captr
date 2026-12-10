@@ -97,7 +97,7 @@ export function LanguageSelect({ label, value, onChange, placeholder, className,
       <SelectContent
         align="start"
         alignItemWithTrigger={false}
-        className="w-max min-w-48 max-w-[calc(100vw-16px)] border border-white/10 bg-[var(--select-popup-fill)] text-island-ink shadow-lg backdrop-blur-xl [&_[data-slot=select-item]]:text-[11px]"
+        className="w-max min-w-48 max-w-[calc(100vw-16px)] border border-white/10 bg-[var(--select-popup-fill)] text-island-ink [&_[data-slot=select-item]]:text-[11px]"
       >
         {LANGUAGE_ITEMS.map(({ value: code, label: name }) => {
           const meta = languageMeta(code);

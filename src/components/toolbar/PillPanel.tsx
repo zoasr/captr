@@ -1,5 +1,6 @@
 import { LoaderCircle, MousePointerClick, Radio } from "lucide-react";
-import { panelMotionClass, panelOpenClass, usePresence } from "@/lib/motion";
+import { dockPreviewBlobStyle, panelMotionClass, panelOpenClass, usePresence } from "@/lib/motion";
+import type { Dock } from "@/lib/geometry";
 import { Button } from "@/components/ui/button";
 import { ArrowIcon, ClearIcon, CropIcon, DownloadIcon, ExpandIcon, GripIcon } from "@/components/ui/Icons";
 import { BlockSurface } from "@/components/ui/BlockSurface";
@@ -30,9 +31,15 @@ type Props = {
   onPrimary: () => void;
   onClear: () => void;
   onExpand: () => void;
+  /** Worker/local activity: trailing dot becomes a spinner while busy. */
+  activityBusy?: boolean;
+  activityLabel?: string;
   onDropdownOpenChange?: (open: boolean) => void;
   getSourceState?: (code: string) => LanguageOptionState;
   getTargetState?: (code: string) => LanguageOptionState;
+  /** First active dock-preview edge while dragging (blob morphs to the
+   *  docked rail shape flush to this edge). */
+  dockPreviewEdge?: Dock;
 };
 
 export function PillPanel({
@@ -53,9 +60,12 @@ export function PillPanel({
   onPrimary,
   onClear,
   onExpand,
+  activityBusy,
+  activityLabel,
   onDropdownOpenChange,
   getSourceState,
   getTargetState,
+  dockPreviewEdge,
 }: Props) {
   const { mounted, entered } = usePresence(open);
   if (!mounted) return null;
@@ -68,8 +78,16 @@ export function PillPanel({
       {/* Drag blob at the grip (center 16×24); content fades out above. */}
       <span
         aria-hidden="true"
-        style={{ inset: "auto", left: 0, top: 2, width: 44, height: 44, borderRadius: "50%" }}
-        className="drag-blob block-surface pointer-events-none absolute opacity-0 scale-[0.6] transition-[opacity,scale] duration-[var(--card-duration)] ease-[var(--card-spring-easing)] group-data-[dragging=true]:opacity-100 group-data-[dragging=true]:scale-100 group-data-[dragging=true]:animate-[drag-blob_1.8s_ease-in-out_infinite]"
+        style={{
+          inset: "auto",
+          left: 0,
+          top: 2,
+          width: 44,
+          height: 44,
+          borderRadius: "50%",
+          ...dockPreviewBlobStyle(dockPreviewEdge),
+        }}
+        className="drag-blob block-surface pointer-events-none absolute opacity-0 scale-[0.6] transition-[opacity,scale,width,height,left,top,border-radius] duration-[var(--card-duration)] ease-[var(--card-spring-easing)] group-data-[dragging=true]:opacity-100 group-data-[dragging=true]:scale-100 group-data-[dragging=true]:animate-[drag-blob_1.8s_ease-in-out_infinite]"
       />
       <div className="relative flex min-w-0 flex-1 items-center gap-0.5 transition-[opacity] duration-200">
         <span
@@ -129,7 +147,7 @@ export function PillPanel({
           <SelectContent
             align="end"
             alignItemWithTrigger={false}
-            className="w-max min-w-44 max-w-[calc(100vw-16px)] border border-white/10 bg-[var(--select-popup-fill)] text-island-ink shadow-lg backdrop-blur-xl [&_[data-slot=select-item]]:text-[11px]"
+            className="w-max min-w-44 max-w-[calc(100vw-16px)] border border-white/10 bg-[var(--select-popup-fill)] text-island-ink [&_[data-slot=select-item]]:text-[11px]"
           >
             {MODES.map(({ value, label, hint, color, Icon }) => (
               <SelectItem key={value} value={value} className="py-1.5">
@@ -164,8 +182,17 @@ export function PillPanel({
         <ExpandIcon />
       </Button>
       <span
-        className={`size-2 shrink-0 rounded-full ${live ? "bg-brand" : "bg-ready"}`}
-      />
+        role="status"
+        aria-label={activityLabel}
+        title={activityLabel}
+        className="flex size-4 shrink-0 items-center justify-center"
+      >
+        {activityBusy ? (
+          <LoaderCircle className="size-4 animate-spin text-[var(--panel-accent)] motion-reduce:animate-none" aria-hidden="true" />
+        ) : (
+          <span className={`size-2 rounded-full ${live ? "bg-brand" : "bg-ready"}`} />
+        )}
+      </span>
     </div>
   );
 }

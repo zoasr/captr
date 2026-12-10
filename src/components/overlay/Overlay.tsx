@@ -8,6 +8,8 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useWorkerStatus } from "../../hooks/useWorkerStatus";
+import { useBusyElapsed } from "../../hooks/useBusyElapsed";
+import { formatDuration } from "../../lib/activity";
 import { chipsFrom, percentStyle, type Chip, type Point } from "../../lib/overlay";
 import type {
   LiveUpdate,
@@ -41,6 +43,8 @@ export function Overlay() {
   const [dragStart, setDragStart] = useState<Point | null>(null);
   const [chips, setChips] = useState<Chip[] | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Which pipeline phase `busy` currently is (one-shot OCR → translating). */
+  const [stage, setStage] = useState<"ocr" | "translating" | "starting-live" | null>(null);
   const [error, setError] = useState("");
   const [liveActive, setLiveActive] = useState(false);
   const [latency, setLatency] = useState<number | null>(null);
@@ -59,6 +63,7 @@ export function Overlay() {
       setDragStart(null);
       setChips(null);
       setBusy(false);
+      setStage(null);
       setError("");
       setLatency(null);
       // Every overlay-start is a fresh picking phase; live is engaged by beginLive.
@@ -203,6 +208,7 @@ export function Overlay() {
       return;
     }
     setBusy(true);
+    setStage("starting-live");
     setError("");
     try {
       await invoke("start_live", { rect: cropFor(rect) });
@@ -215,6 +221,7 @@ export function Overlay() {
       setError(String(e));
     }
     setBusy(false);
+    setStage(null);
   }
 
   async function beginOneShot(rect: Rect) {
@@ -223,6 +230,7 @@ export function Overlay() {
       return;
     }
     setBusy(true);
+    setStage("ocr");
     setError("");
     try {
       const { sourceLanguage, targetLanguage, translationConfig } = session!;
@@ -233,6 +241,7 @@ export function Overlay() {
       if (recognized.blocks.length === 0) {
         setError("No text detected. Drag over a larger region or change the source language.");
       } else {
+        setStage("translating");
         const translated = await invoke<TranslationResult>("run_translation", {
           blocks: recognized.blocks,
           sourceLanguage,
@@ -246,15 +255,43 @@ export function Overlay() {
       setError(String(e));
     }
     setBusy(false);
+    setStage(null);
   }
 
+  const ocrBusy = status?.ocr.status === "busy";
+  const trBusy = status?.translation.status === "busy";
+  const workerBusy = ocrBusy || trBusy;
+  const busyKey = stage
+    ? stage
+    : liveActive
+      ? ocrBusy
+        ? "live-ocr"
+        : trBusy
+          ? "live-translating"
+          : null
+      : null;
+  const { elapsedMs } = useBusyElapsed(busyKey);
+  const elapsed = elapsedMs != null ? ` · ${formatDuration(elapsedMs)}` : "";
+  const stageLabel =
+    stage === "ocr"
+      ? `Recognizing text…${status?.ocr.detail ? ` · ${status.ocr.detail}` : ""}`
+      : stage === "translating"
+        ? `Translating…${status?.translation.detail ? ` · ${status.translation.detail}` : ""}`
+        : stage === "starting-live"
+          ? "Starting live capture…"
+          : "";
+  const livePhase = ocrBusy
+    ? `recognizing · ${status?.ocr.detail ?? ""}`
+    : trBusy
+      ? `translating · ${status?.translation.detail ?? ""}`
+      : "";
   const phase = [status?.ocr.detail, status?.translation.detail].filter(Boolean).join(" · ");
   const toastText =
     error ||
     (busy
-      ? phase || "Working…"
+      ? `${stageLabel || phase || "Working…"}${elapsed}`
       : liveActive
-        ? `Live${latency !== null ? ` · ${(latency / 1000).toFixed(2)}s` : ""} · toolbar to stop`
+        ? `Live${livePhase ? ` · ${livePhase}` : ""}${latency !== null ? ` · frame ${(latency / 1000).toFixed(2)}s` : ""}${chips ? ` · ${chips.length} block${chips.length === 1 ? "" : "s"}` : ""} · toolbar to stop`
         : pendingRect
           ? "Region adjusted — Confirm to translate · Esc to revert"
           : selection && !dragStart
@@ -271,11 +308,17 @@ export function Overlay() {
           : "warming";
   const statusLabel = error
     ? "Error"
-    : busy
-      ? "Working"
-      : liveActive
-        ? "Live"
-        : "Translated";
+    : stage === "ocr"
+      ? "Recognizing"
+      : stage === "translating"
+        ? "Translating"
+        : stage === "starting-live"
+          ? "Starting live"
+          : busy
+            ? "Working"
+            : liveActive
+              ? "Live"
+              : "Translated";
 
   return (
     <div
@@ -336,7 +379,7 @@ export function Overlay() {
       )}
 
       {(busy || error || !chips || liveActive) && (
-        <OverlayToast text={toastText} state={overlayStatus} />
+        <OverlayToast text={toastText} state={overlayStatus} busy={busy || (liveActive && workerBusy)} />
       )}
     </div>
   );

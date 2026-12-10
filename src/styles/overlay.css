@@ -227,6 +227,9 @@
   background: color-mix(in oklch, var(--panel-accent) 20%, transparent);
   color: var(--panel-accent);
 }
+.toast-dot-busy::after {
+  display: none;
+}
 .toast-dot::after {
   content: "";
   width: 8px;

@@ -265,6 +265,15 @@
 	animation: install-indeterminate 1.4s ease-in-out infinite;
 }
 
+/* Status bar second detail line entrance (window grows separately). */
+@keyframes status-detail-in {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.status-detail {
+  animation: status-detail-in 180ms ease-out both;
+}
+
 @keyframes live-pulse {
   0%,
   100% {
@@ -323,7 +332,8 @@
   .island-shimmer::after,
   .dock-preview-bar,
   .install-indeterminate,
-  .dock-hint-glow {
+  .dock-hint-glow,
+  .status-detail {
     animation: none !important;
   }
   .island-surface,

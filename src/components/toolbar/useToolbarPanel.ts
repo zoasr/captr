@@ -11,10 +11,9 @@ import {
 import {
   DEFAULT_DOCK,
   dockPosition,
-  easeOut,
   EDGE_SNAP,
-  MOTION_MS,
   nearEdges,
+  PANEL_EXIT_MS,
   PEEK_LEAVE_MS,
   pointNearEdges,
   shapeFor,
@@ -30,6 +29,14 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   const [dock, setDock] = useState<Dock>(initialDock);
   /** Edges the dragged panel is touching right now; empty when not near any. */
   const [dockPreview, setDockPreview] = useState<Exclude<Dock, "none">[]>([]);
+  const dockPreviewLabel = dockPreview.length
+    ? `Release to dock ${[
+        dockPreview.includes("top") ? "top" : dockPreview.includes("bottom") ? "bottom" : "",
+        dockPreview.includes("left") ? "left" : dockPreview.includes("right") ? "right" : "",
+      ]
+        .filter(Boolean)
+        .join("-")}`
+    : "";
   const [peekOpen, setPeekOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -38,9 +45,8 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   const expandedRef = useRef(false);
   const optionsRef = useRef(false);
   const dropdownOpenRef = useRef(false);
-  // Natural flex-stack height reported by FullPanel while options are open.
-  const optionsHeightRef = useRef<number | undefined>(undefined);
   const toastCountRef = useRef(0);
+  const detailOpenRef = useRef(false);
   const hoverRef = useRef(false);
   const collapsedRef = useRef(false);
   const dockRef = useRef<Dock>(initialDock);
@@ -51,10 +57,16 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   // setSize and setPosition both emit onMoved. Without this guard the snap
   // handler re-evaluates a dock mid-animation and fights itself.
   const programmaticMoveRef = useRef(0);
+  // Only a user drag ending may commit a dock change. Programmatic resizes
+  // (dropdown/options/toast growth) also emit onMoved and can overshoot an
+  // edge — evaluating those docked the panel by itself on any expansion
+  // touching the screen edge. Set in endDrag, consumed by evaluateSnap.
+  const dragSnapRef = useRef(false);
   // While the grip is held the panel is being dragged; a snap or hover-driven
   // resize under the cursor would fight the move, so defer both until up.
   const pointerDownRef = useRef(false);
   const previewBusyRef = useRef(false);
+  const previewQueuedRef = useRef(false);
   const dockHintWinRef = useRef<Promise<Window | null> | null>(null);
   // Release poller for native drags: the OS drag loop swallows pointerup on
   // Windows, so poll the physical button state (`left_button_down`) instead —
@@ -70,13 +82,21 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   const [dockPreviewPos, setDockPreviewPos] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const hintGeomRef = useRef<{ width: number; height: number; x: number; y: number } | null>(null);
 
+  // JS minimum for window geometry: compute the target shape once and issue
+  // a single native resize. All visible motion is CSS inside the final
+  // window (presence opacity/transform/filter/clip-path in lib/motion.ts) —
+  // per-frame JS resizing over IPC was the jagged/laggy source. Shrinks wait
+  // out the CSS exit (PANEL_EXIT_MS) so outgoing panels finish in the old
+  // window instead of being squeezed into the new one; grows land instantly
+  // so entrances play in the final window. Reduced motion skips the wait.
   const applyPanel = useCallback(async () => {
     const generation = ++motionRef.current;
     const win = getCurrentWindow();
-    // Arm this for every programmatic resize, not just docked ones — a floating
-    // panel opening options resizes too, and that onMoved must not read as a drag.
-    programmaticMoveRef.current = performance.now() + MOTION_MS + 80;
-    const monitor = await currentMonitor();
+    const [monitor, fromSize, fromPos] = await Promise.all([
+      currentMonitor(),
+      win.innerSize(),
+      dockRef.current === "none" ? null : win.outerPosition(),
+    ]);
     const scale = monitor?.scaleFactor ?? 1;
     const shape = shapeFor(
       collapsedRef.current,
@@ -86,58 +106,26 @@ export function useToolbarPanel(initialDock: Dock = "none") {
       peekRef.current,
       monitor ?? undefined,
       toastCountRef.current,
-      optionsHeightRef.current,
       dropdownOpenRef.current,
+      detailOpenRef.current,
     );
-    const fromSize = await win.innerSize();
-    const fromPos = dockRef.current === "none" ? null : await win.outerPosition();
     const toWidth = Math.round(shape.width * scale);
     const toHeight = Math.round(shape.height * scale);
     const toPos = monitor && fromPos && dockRef.current !== "none"
       ? dockPosition(dockRef.current, shape, monitor, dockAlongRef.current)
       : null;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      void win.setSize(new PhysicalSize(toWidth, toHeight));
-      if (toPos) void win.setPosition(new PhysicalPosition(toPos.x, toPos.y));
-      return;
-    }
-    const started = performance.now();
-    await new Promise<void>((resolve) => {
-      const frame = async (now: number) => {
-        if (generation !== motionRef.current) {
-          resolve();
-          return;
-        }
-        const progress = Math.min(1, (now - started) / MOTION_MS);
-        const eased = easeOut(progress);
-        const ops = [
-          win.setSize(
-            new PhysicalSize(
-              Math.round(fromSize.width + (toWidth - fromSize.width) * eased),
-              Math.round(fromSize.height + (toHeight - fromSize.height) * eased),
-            ),
-          ),
-        ];
-        if (toPos && fromPos) {
-          ops.push(
-            win.setPosition(
-              new PhysicalPosition(
-                Math.round(fromPos.x + (toPos.x - fromPos.x) * eased),
-                Math.round(fromPos.y + (toPos.y - fromPos.y) * eased),
-              ),
-            ),
-          );
-        }
-        await Promise.all(ops);
-        if (generation !== motionRef.current) {
-          resolve();
-          return;
-        }
-        if (progress < 1) requestAnimationFrame(frame);
-        else resolve();
-      };
-      requestAnimationFrame(frame);
-    });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const shrinking =
+      !reduced && (toWidth < fromSize.width || toHeight < fromSize.height);
+    const delay = shrinking ? PANEL_EXIT_MS : 0;
+    // Arm for every programmatic resize so its onMoved doesn't read as a drag.
+    programmaticMoveRef.current = performance.now() + delay + PANEL_EXIT_MS + 80;
+    if (delay > 0) await new Promise<void>((r) => window.setTimeout(r, delay));
+    if (generation !== motionRef.current) return;
+    await Promise.all([
+      win.setSize(new PhysicalSize(toWidth, toHeight)).catch(() => {}),
+      ...(toPos ? [win.setPosition(new PhysicalPosition(toPos.x, toPos.y)).catch(() => {})] : []),
+    ]);
   }, []);
 
   // Live dock indication while dragging: scene stays untouched (resizing
@@ -145,7 +133,14 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   // wider threshold than the commit snap so feedback lands before contact.
   const evaluateDockPreview = useCallback(
     async (clientPoint?: { x: number; y: number }) => {
-      if (previewBusyRef.current || disposedRef.current) return;
+      if (disposedRef.current) return;
+      if (previewBusyRef.current) {
+        // Dropped evaluations left the preview (and blob morph) stale when
+        // the drag stopped right at an edge with no further onMoved coming;
+        // queue one re-run for when the in-flight evaluation settles.
+        previewQueuedRef.current = true;
+        return;
+      }
       if (performance.now() < programmaticMoveRef.current) return;
       previewBusyRef.current = true;
       try {
@@ -173,6 +168,10 @@ export function useToolbarPanel(initialDock: Dock = "none") {
         setDockPreview((prev) => (prev.join() === edges.join() ? prev : edges));
       } finally {
         previewBusyRef.current = false;
+        if (previewQueuedRef.current && !disposedRef.current) {
+          previewQueuedRef.current = false;
+          void evaluateDockPreview();
+        }
       }
     },
     [],
@@ -194,7 +193,9 @@ export function useToolbarPanel(initialDock: Dock = "none") {
       snapTimerRef.current = window.setTimeout(() => void evaluateSnap(), programmaticMoveRef.current - now + 16);
       return;
     }
-    setDockPreview([]);
+    // Programmatic moves (expansions touching an edge) never dock by
+    // themselves — only a user drag release (endDrag) arms this.
+    if (!dragSnapRef.current) return;
     const win = getCurrentWindow();
     const [monitor, size, position] = await Promise.all([
       currentMonitor(),
@@ -202,6 +203,28 @@ export function useToolbarPanel(initialDock: Dock = "none") {
       win.outerPosition(),
     ]);
     if (!monitor) return;
+    // Mid-resize sizes (e.g. dropdown-grown window before the shrink lands)
+    // don't commit either; the shrink's onMoved re-triggers this at rest.
+    const expected = shapeFor(
+      collapsedRef.current,
+      dockRef.current,
+      optionsRef.current,
+      expandedRef.current,
+      peekRef.current,
+      monitor,
+      toastCountRef.current,
+      dropdownOpenRef.current,
+      detailOpenRef.current,
+    );
+    const scale = monitor.scaleFactor || 1;
+    if (
+      Math.abs(size.width - Math.round(expected.width * scale)) > 8 ||
+      Math.abs(size.height - Math.round(expected.height * scale)) > 8
+    ) {
+      return;
+    }
+    dragSnapRef.current = false;
+    setDockPreview([]);
     setDockPreviewPos(null);
     // Commit at the preview threshold (not just flush): the preview
     // promised a dock within EDGE_SNAP*2, and applyPanel animates the
@@ -248,6 +271,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     setDockPreview([]);
     // A snap deferred past pointerup never re-runs on its own. Check again
     // here so dock can't stay pinned to an edge the window has left.
+    dragSnapRef.current = true;
     window.clearTimeout(snapTimerRef.current);
     snapTimerRef.current = window.setTimeout(() => void evaluateSnap(), 0);
   }, [evaluateSnap]);
@@ -300,7 +324,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
         if (cancelled) return;
       }
       const preview = dockPreviewPos;
-      const hints = dockPreview.map((edge) => {
+      const hints = dockPreview.map((edge, i) => {
         const shape = shapeFor(collapsedRef.current, edge, false, false, false, monitor);
         const vertical = edge === "left" || edge === "right";
         const along = preview
@@ -317,6 +341,10 @@ export function useToolbarPanel(initialDock: Dock = "none") {
           y: (pos.y - monitor.position.y) / monitor.size.height,
           w: (shape.width * monitor.scaleFactor) / monitor.size.width,
           h: (shape.height * monitor.scaleFactor) / monitor.size.height,
+          // Label rides the first hint; DockHint places it inward from the
+          // landing tab so it can't be clipped by the screen edge (the
+          // dragged window itself is mostly off-screen at that point).
+          label: i === 0 ? dockPreviewLabel : "",
         };
       });
       await emitTo("dockhint", "dock-hint", hints).catch(() => {});
@@ -325,7 +353,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     return () => {
       cancelled = true;
     };
-  }, [dockPreview, dockPreviewPos]);
+  }, [dockPreview, dockPreviewPos, dockPreviewLabel]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -495,24 +523,22 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     void applyPanel();
   }
 
-  // FullPanel reports its flex stack's natural height; resize the window to
-  // fit it exactly while options are open (no fixed options height).
-  const setOptionsHeight = useCallback(
-    (height: number) => {
-      const rounded = Math.ceil(height);
-      if (optionsHeightRef.current === rounded) return;
-      optionsHeightRef.current = rounded;
-      if (optionsRef.current) void applyPanel();
-    },
-    [applyPanel],
-  );
-
   // Grow/shrink the window for the separate status-toast stack below the panel.
   function setToastCount(count: number) {
     if (toastCountRef.current === count) return;
     toastCountRef.current = count;
     void applyPanel();
   }
+
+  // Grow/shrink the FULL window for the status bar's second detail line.
+  const setStatusDetailOpen = useCallback(
+    (open: boolean) => {
+      if (detailOpenRef.current === open) return;
+      detailOpenRef.current = open;
+      void applyPanel();
+    },
+    [applyPanel],
+  );
 
   async function toggleOptions() {
     window.clearTimeout(peekTimerRef.current);
@@ -561,13 +587,14 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     collapsed,
     dock,
     dockPreview,
+    dockPreviewLabel,
     peekOpen,
     optionsOpen,
     expanded,
     dragging,
     setDropdownOpen,
-    setOptionsHeight,
     setToastCount,
+    setStatusDetailOpen,
     setHover,
     holdPointer,
     setPeek,

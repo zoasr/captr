@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { RAIL_THICKNESS, TAB_LENGTH, type Dock } from "./geometry";
 
 /**
  * CSS-presence replacement for Motion's AnimatePresence on the toolbar:
@@ -42,6 +43,32 @@ export function usePresence(open: boolean, exitMs = 280) {
  * closed styles are the base classes, open styles are `data-open:…`.
  */
 export const panelMotionClass =
-  "motion-panel transition-[opacity,transform,filter,scale] duration-[var(--card-duration)] ease-[var(--card-spring-easing)] motion-reduce:transition-[opacity] motion-reduce:duration-[80ms]";
+  "motion-panel transition-[opacity,transform,filter,scale,clip-path,grid-template-rows,margin-top,margin-bottom] duration-[var(--card-duration)] ease-[var(--card-spring-easing)] motion-reduce:transition-[opacity] motion-reduce:duration-[80ms]";
 export const panelOpenClass =
   "opacity-0 blur-[4px] pointer-events-none data-open:opacity-100 data-open:blur-none data-open:pointer-events-auto";
+
+/**
+ * Drag-blob preview of the docked landing shape while a dock preview is
+ * active: merge over the blob's grip base style so it morphs (width/height/
+ * left/top/border-radius transitioned in CSS) into the rail rect flush to
+ * the previewed edge, centered along it — the size/position the panel will
+ * occupy on release. Undefined edge = plain grip blob.
+ */
+export function dockPreviewBlobStyle(edge: Dock | undefined): CSSProperties | undefined {
+  if (!edge || edge === "none") return undefined;
+  const vertical = edge === "left" || edge === "right";
+  const size = vertical
+    ? { width: RAIL_THICKNESS, height: TAB_LENGTH }
+    : { width: TAB_LENGTH, height: RAIL_THICKNESS };
+  const along = `calc(50% - ${TAB_LENGTH / 2}px)`;
+  const flush = `calc(100% - ${RAIL_THICKNESS}px)`;
+  const pos: CSSProperties =
+    edge === "right"
+      ? { left: flush, top: along, borderRadius: "6px 0 0 6px" }
+      : edge === "left"
+        ? { left: 0, top: along, borderRadius: "0 6px 6px 0" }
+        : edge === "top"
+          ? { left: along, top: 0, borderRadius: "0 0 6px 6px" }
+          : { left: along, top: flush, borderRadius: "6px 6px 0 0" };
+  return { ...pos, ...size, animation: "none" };
+}

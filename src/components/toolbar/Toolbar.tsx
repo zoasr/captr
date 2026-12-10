@@ -3,9 +3,22 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { DEFAULT_SHORTCUT, DEFAULT_TRANSLATION_CONFIG } from "../../constants";
 import { useWorkerStatus } from "../../hooks/useWorkerStatus";
+import { useBusyElapsed } from "../../hooks/useBusyElapsed";
+import { deriveActivity } from "../../lib/activity";
 import type { LanguageOptionState } from "@/components/ui/LanguageSelect";
 import { PILL, type Dock } from "../../lib/geometry";
-import type { AppSettings, InstallProgress, InstalledPackage, OcrEnginePref, OverlaySession, Rect, TranslationConfig } from "../../types";
+import type { AppSettings, InstallProgress, InstalledPackage, LiveUpdate, OcrEnginePref, OverlaySession, Rect, TranslationConfig } from "../../types";
+
+const PROVIDER_LABELS: Record<TranslationConfig["provider"], string> = {
+  local: "Local Argos",
+  openai: "OpenAI",
+  libretranslate: "LibreTranslate",
+  mymemory: "MyMemory",
+  "google-gtx": "Google GTX",
+  "google-cloud": "Google Cloud",
+  deepl: "DeepL",
+  lingva: "Lingva",
+};
 import { FullPanel } from "./FullPanel";
 import { OptionsPanel } from "./OptionsPanel";
 import { PeekPanel } from "./PeekPanel";
@@ -39,6 +52,9 @@ export function Toolbar() {
   const [ocrEngineDefault, setOcrEngineDefault] = useState<OcrEnginePref>("auto");
   const [ocrEngineByLang, setOcrEngineByLang] = useState<Partial<Record<string, OcrEnginePref>>>({});
   const [ocrPackBusy, setOcrPackBusy] = useState(false);
+  /** Latest live frame stats (status-bar detail line while live). */
+  const [liveLatencyMs, setLiveLatencyMs] = useState<number | null>(null);
+  const [liveBlocks, setLiveBlocks] = useState<number | null>(null);
   /** Effective engine for the current source language (override ?? default). */
   const ocrEngine = ocrEngineByLang[source] ?? ocrEngineDefault;
   // Latest capture handler for the once-registered global-shortcut listener;
@@ -49,13 +65,14 @@ export function Toolbar() {
     collapsed,
     dock,
     dockPreview,
+    dockPreviewLabel,
     peekOpen,
     optionsOpen,
     expanded,
     dragging,
     setDropdownOpen,
-    setOptionsHeight,
     setToastCount,
+    setStatusDetailOpen,
     setHover,
     holdPointer,
     setPeek,
@@ -167,7 +184,13 @@ export function Toolbar() {
       }),
       listen("live-stopped", () => {
         setLive(false);
+        setLiveLatencyMs(null);
+        setLiveBlocks(null);
         void refreshRegion();
+      }),
+      listen<LiveUpdate>("live-update", ({ payload }) => {
+        setLiveLatencyMs(payload.latencyMs);
+        setLiveBlocks(payload.recognized.blocks.length);
       }),
       listen<string>("live-error", ({ payload }) => setError(payload)),
       listen<InstallProgress>("install-progress", ({ payload }) => setInstallProgress(payload)),
@@ -303,15 +326,9 @@ export function Toolbar() {
     }
   }
 
-  // Mid-drag dock indication: bars on the approached edge(s) + release label.
-  const dockPreviewLabel = dockPreview.length
-    ? `Release to dock ${[
-        dockPreview.includes("top") ? "top" : dockPreview.includes("bottom") ? "bottom" : "",
-        dockPreview.includes("left") ? "left" : dockPreview.includes("right") ? "right" : "",
-      ]
-        .filter(Boolean)
-        .join("-")}`
-    : "";
+  // Mid-drag dock indication bars on the approached edge(s) (label text
+  // comes from useToolbarPanel; while dragging it renders in the fullscreen
+  // dock-hint window so it can't be clipped by the screen edge).
   const dockPreviewBars: Record<string, string> = {
     right: "inset-y-2 right-0 w-[3px]",
     left: "inset-y-2 left-0 w-[3px]",
@@ -351,17 +368,40 @@ export function Toolbar() {
   const primaryAction = () => void (needsLocalInstall ? installPackage() : selectArea());
   const clearLabel = live ? "Stop live" : "Clear";
   const regionActive = live || hasRegion;
-  const panelStatus = error
-    ? "error"
-    : installBusy || busy
-      ? "busy"
-      : needsLocalInstall
-        ? "install"
-        : live
-          ? "live"
-          : ready && status?.ocr.status === "ready" && status?.translation.status === "ready"
-            ? "ready"
-            : "warming";
+  const activity = deriveActivity({
+    status,
+    live,
+    hasTarget: Boolean(target),
+    ready,
+    serviceState,
+    needsLocalInstall,
+    installing: installBusy,
+    installDetail: installProgress ? installProgressLabel(installProgress) : undefined,
+    installProgress,
+    selecting: busy,
+    error,
+    liveLatencyMs,
+    liveBlocks,
+    sourceLanguage: source,
+    targetLanguage: target || undefined,
+    providerLabel: PROVIDER_LABELS[translationConfig.provider],
+  });
+  const { elapsedMs, lastMs } = useBusyElapsed(activity.busyKey);
+  // Detail line opens instantly on busy/error, closes after a grace period
+  // so the live loop's per-frame busy flips don't thrash the window height.
+  const [detailOpen, setDetailOpen] = useState(false);
+  useEffect(() => {
+    if (activity.showDetail) {
+      setDetailOpen(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setDetailOpen(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [activity.showDetail]);
+  useEffect(() => {
+    setStatusDetailOpen(detailOpen);
+  }, [detailOpen, setStatusDetailOpen]);
+  const panelStatus = activity.tone;
 
   // Global shortcut mirrors the primary button's gating (models ready, no
   // install pending); capture itself reuses `selectArea` unchanged.
@@ -426,7 +466,7 @@ export function Toolbar() {
         setPeek(false);
       }}
     >
-      <FullPanel open={showFull} onHeightChange={setOptionsHeight}>
+      <FullPanel open={showFull} dock={dock} dockPreviewEdge={dockPreview[0]}>
         <PrimaryPanel
           {...shared}
           optionsOpen={optionsOpen}
@@ -455,7 +495,14 @@ export function Toolbar() {
           onDropdownOpenChange={setDropdownOpen}
           serviceState={serviceState}
         />
-        <StatusPanel live={live} status={status} />
+        <StatusPanel
+          live={live}
+          status={status}
+          activity={activity}
+          detailOpen={detailOpen}
+          elapsedMs={elapsedMs}
+          lastMs={lastMs}
+        />
         {/* In-flow below the status slip (flex column in FullPanel), so
             toasts always sit directly under the panel stack. */}
         <StatusToasts
@@ -468,7 +515,14 @@ export function Toolbar() {
         />
       </FullPanel>
 
-      <PillPanel open={showPill} {...shared} onExpand={() => void expandFromPill()} />
+      <PillPanel
+        open={showPill}
+        {...shared}
+        activityBusy={activity.busy}
+        activityLabel={activity.ariaLabel}
+        onExpand={() => void expandFromPill()}
+        dockPreviewEdge={dockPreview[0]}
+      />
 
       <PeekPanel
         open={showPeek}
@@ -478,6 +532,8 @@ export function Toolbar() {
         dock={dock}
         onExpand={() => void expandFromPeek()}
         onReveal={() => setPeek(true)}
+        busy={activity.busy}
+        activityLabel={activity.ariaLabel}
       />
 
       {showPill && (
@@ -496,7 +552,7 @@ export function Toolbar() {
         <div className="pointer-events-none absolute inset-0 z-30" aria-hidden="true">
           {/* While dragging, the in-window bars would sit on the window edge,
               not the screen edge — the fullscreen dock-hint glow is the
-              screen-edge indicator then. The label stays under the blob. */}
+              screen-edge indicator then, and the label anchors by the blob. */}
           {!dragging &&
             dockPreview.map((edge) => (
             <span
@@ -504,9 +560,15 @@ export function Toolbar() {
               className={`status-tick dock-preview-bar absolute rounded-full shadow-[0_0_14px_var(--panel-accent)] ${dockPreviewBars[edge]}`}
             />
           ))}
-          <span className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-white/15 bg-black/80 px-2.5 py-1 text-[10px] font-medium whitespace-nowrap text-white shadow-lg">
-            {dockPreviewLabel}
-          </span>
+          {/* While dragging the label lives in the fullscreen dock-hint
+              window (inward from the landing tab): at the right edge the
+              dragged window is mostly off-screen, so any in-window label
+              beside the blob is clipped by the screen edge. */}
+          {!dragging && (
+            <span className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-white/15 bg-black/80 px-2.5 py-1 text-[10px] font-medium whitespace-nowrap text-white shadow-lg">
+              {dockPreviewLabel}
+            </span>
+          )}
         </div>
       )}
     </div>
