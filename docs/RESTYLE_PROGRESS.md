@@ -109,6 +109,19 @@ our own components rather than shipping its toast runtime. A full CSS-led island
   edge-snap debounce 180ms → 120ms. `tsc --noEmit` ✅, `vite build` ✅.
 - `pnpm tauri dev` end-to-end is not possible in this headless Linux environment (live
   review is done from user-supplied screenshots).
+- Activity status bar (frontend-only): shared `src/lib/activity.ts` derives one
+  activity model (17 kinds: OCR/TR busy, both, warming/starting/cold, checking
+  service, installing, selecting, live idle/busy, worker/local errors, ready)
+  from `worker-status` + Toolbar/Overlay local state; `useBusyElapsed` ticks a
+  live elapsed timer per phase and freezes a `last Xs` on completion. The top
+  status bar shows a spinner (per-chip too), elapsed, an expandable second
+  detail line (window grows `STATUS_DETAIL_EXTRA_HEIGHT` via `shapeFor`, 1.5s
+  close hysteresis so live frames don't thrash), and an indeterminate hairline;
+  pill/peek/overlay toast share the spinner + aria label. Verified in the
+  `?mock=1` browser harness (screenshots): OCR-only, both-busy, pill, docked
+  peek, live frame stats (`0.8s · 2 blocks`), worker error, ready-after
+  (`last 1.9s`, window shrinks back 176→144). Native resize feel still needs
+  `pnpm tauri dev`.
 
 ## Remaining / future work
 
