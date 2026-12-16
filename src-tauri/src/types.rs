@@ -79,11 +79,35 @@ pub struct AppSettings {
 	/// builtin`); languages absent here use `ocr_engine` (the global default).
 	#[serde(default)]
 	pub ocr_engine_by_language: std::collections::HashMap<String, String>,
+	/// UI color theme: `system`, `dark`, or `light`.
+	#[serde(default = "default_theme")]
+	pub theme: String,
+	/// Overlay translation card opacity (`0.5` – `1.0`).
+	#[serde(default = "default_overlay_opacity")]
+	pub overlay_opacity: f32,
+	/// Overlay translation font scale multiplier (`0.85` – `1.4`).
+	#[serde(default = "default_overlay_font_scale")]
+	pub overlay_font_scale: f32,
+	/// Subtle scrim behind live translation regions for readability.
+	#[serde(default)]
+	pub overlay_backdrop: bool,
 }
 
 /// `"auto"` OCR engine preference (see `AppSettings::ocr_engine`).
 pub fn default_ocr_engine() -> String {
 	"auto".to_owned()
+}
+
+pub fn default_theme() -> String {
+	"dark".to_owned()
+}
+
+pub fn default_overlay_opacity() -> f32 {
+	0.85
+}
+
+pub fn default_overlay_font_scale() -> f32 {
+	1.0
 }
 
 impl Default for AppSettings {
@@ -97,6 +121,10 @@ impl Default for AppSettings {
 			shortcut: DEFAULT_CAPTURE_SHORTCUT.to_owned(),
 			ocr_engine: default_ocr_engine(),
 			ocr_engine_by_language: std::collections::HashMap::new(),
+			theme: default_theme(),
+			overlay_opacity: default_overlay_opacity(),
+			overlay_font_scale: default_overlay_font_scale(),
+			overlay_backdrop: false,
 		}
 	}
 }

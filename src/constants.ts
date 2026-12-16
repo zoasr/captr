@@ -1,4 +1,4 @@
-import type { TranslationConfig } from "./types";
+import type { ThemePref, TranslationConfig } from "./types";
 
 /** Language codes are app-specific; OCR_LANGS in the worker maps them to models. */
 export const LANGUAGES = [
@@ -27,3 +27,8 @@ export const DEFAULT_TRANSLATION_CONFIG: TranslationConfig = {
   apiKey: "",
   model: "gpt-4o-mini",
 };
+
+export const DEFAULT_THEME: ThemePref = "dark";
+export const DEFAULT_OVERLAY_OPACITY = 0.85;
+export const DEFAULT_OVERLAY_FONT_SCALE = 1;
+export const DEFAULT_OVERLAY_BACKDROP = false;

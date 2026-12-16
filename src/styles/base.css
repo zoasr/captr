@@ -1,6 +1,4 @@
 :root {
-  /* WebKit/GTK otherwise paint native selects and scrollbars light-on-dark,
-     which made the language dropdowns nearly unreadable on Linux. */
   color-scheme: dark;
   --font-ui:
     "Noto Sans Variable", "Noto Sans JP Variable", "Noto Sans SC Variable", "Noto Sans TC Variable",
@@ -12,7 +10,7 @@
   --font-ui-ar:
     "Noto Sans Arabic Variable", "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
   font-family: var(--font-ui);
-  color: #e8edf5;
+  color: var(--color-island-ink);
   font-synthesis: none;
 }
 :lang(ja) {

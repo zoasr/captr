@@ -57,6 +57,18 @@ pub struct StoredSettings {
 	/// Per-language OCR engine overrides; `None`/absent = pure global default.
 	#[serde(default)]
 	pub ocr_engine_by_language: Option<std::collections::HashMap<String, String>>,
+	/// UI color theme (`system|dark|light`); `None` on older files means `dark`.
+	#[serde(default)]
+	pub theme: Option<String>,
+	/// Overlay translation card opacity (`0.5` – `1.0`).
+	#[serde(default)]
+	pub overlay_opacity: Option<f32>,
+	/// Overlay translation font scale (`0.85` – `1.4`).
+	#[serde(default)]
+	pub overlay_font_scale: Option<f32>,
+	/// Subtle scrim behind live translation regions.
+	#[serde(default)]
+	pub overlay_backdrop: Option<bool>,
 }
 
 impl Default for StoredSettings {
@@ -75,6 +87,10 @@ impl Default for StoredSettings {
 			shortcut: Some(DEFAULT_CAPTURE_SHORTCUT.to_owned()),
 			ocr_engine: Some(crate::types::default_ocr_engine()),
 			ocr_engine_by_language: None,
+			theme: Some(crate::types::default_theme()),
+			overlay_opacity: Some(crate::types::default_overlay_opacity()),
+			overlay_font_scale: Some(crate::types::default_overlay_font_scale()),
+			overlay_backdrop: Some(false),
 		}
 	}
 }
@@ -99,6 +115,10 @@ impl From<&AppSettings> for StoredSettings {
 			} else {
 				Some(settings.ocr_engine_by_language.clone())
 			},
+			theme: Some(settings.theme.clone()),
+			overlay_opacity: Some(settings.overlay_opacity),
+			overlay_font_scale: Some(settings.overlay_font_scale),
+			overlay_backdrop: Some(settings.overlay_backdrop),
 		}
 	}
 }

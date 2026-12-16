@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ExternalLink, LoaderCircle } from "lucide-react";
 import { DEFAULT_TRANSLATION_CONFIG } from "@/constants";
 import { panelMotionClass, panelOpenClass, usePresence } from "@/lib/motion";
-import type { InstalledPackage, OcrEnginePref, TranslationConfig } from "@/types";
+import type { InstalledPackage, OcrEnginePref, ThemePref, TranslationConfig } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BlockSurface } from "@/components/ui/BlockSurface";
@@ -132,6 +132,14 @@ type Props = {
   onDropdownOpenChange?: (open: boolean) => void;
   /** Live reachability of the selected online provider, from the prepare probe. */
   serviceState?: "checking" | "ready" | "unavailable" | "idle";
+  theme: ThemePref;
+  onThemeChange: (theme: ThemePref) => void;
+  overlayOpacity: number;
+  onOverlayOpacityChange: (value: number) => void;
+  overlayFontScale: number;
+  onOverlayFontScaleChange: (value: number) => void;
+  overlayBackdrop: boolean;
+  onOverlayBackdropChange: (value: boolean) => void;
 };
 
 export function OptionsPanel({
@@ -154,6 +162,14 @@ export function OptionsPanel({
   ocrPackBusy,
   onDropdownOpenChange,
   serviceState,
+  theme,
+  onThemeChange,
+  overlayOpacity,
+  onOverlayOpacityChange,
+  overlayFontScale,
+  onOverlayFontScaleChange,
+  overlayBackdrop,
+  onOverlayBackdropChange,
 }: Props) {
   const { mounted, entered } = usePresence(open);
   const [recording, setRecording] = useState(false);
@@ -543,6 +559,50 @@ export function OptionsPanel({
             </div>
           </>
         )}
+
+        <div className="mt-1 flex flex-col gap-2 border-t border-[var(--control-divider)] pt-2">
+          <div className="flex items-center gap-2">
+            <span className="w-[92px] shrink-0 text-[10px] text-island-faint">Theme</span>
+            <div className="flex flex-1 gap-1 rounded-[5px] border border-[var(--control-border)] bg-[var(--control-bg)] p-[2px]">
+              {(["dark", "light", "system"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => onThemeChange(mode)}
+                  aria-pressed={theme === mode}
+                  className={cn(
+                    "h-6 flex-1 rounded-[4px] text-[10px] font-medium capitalize transition-colors",
+                    theme === mode
+                      ? "bg-[color-mix(in_oklch,var(--panel-accent)_22%,transparent)] text-[var(--panel-accent)]"
+                      : "text-island-muted hover:text-island-ink",
+                  )}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+          </div>
+
+
+
+          <div className="flex items-center gap-2">
+            <span className="w-[92px] shrink-0 text-[10px] text-island-faint">Live scrim</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={overlayBackdrop}
+              onClick={() => onOverlayBackdropChange(!overlayBackdrop)}
+              className={cn(
+                "flex h-6 items-center gap-1.5 rounded-[5px] border px-2 text-[10px] font-medium transition-colors",
+                overlayBackdrop
+                  ? "border-[color-mix(in_oklch,var(--panel-accent)_40%,transparent)] bg-[color-mix(in_oklch,var(--panel-accent)_18%,transparent)] text-[var(--panel-accent)]"
+                  : "border-[var(--control-border)] bg-[var(--control-bg)] text-island-muted hover:text-island-ink",
+              )}
+            >
+              {overlayBackdrop ? "On · subtle dim" : "Off"}
+            </button>
+          </div>
+        </div>
       </div>
       </div>
     </div>

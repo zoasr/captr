@@ -9,13 +9,22 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useWorkerStatus } from "../../hooks/useWorkerStatus";
 import { useBusyElapsed } from "../../hooks/useBusyElapsed";
+import { useThemeSync } from "../../hooks/useThemeSync";
+import {
+  DEFAULT_OVERLAY_BACKDROP,
+  DEFAULT_OVERLAY_FONT_SCALE,
+  DEFAULT_OVERLAY_OPACITY,
+  DEFAULT_THEME,
+} from "../../constants";
 import { formatDuration } from "../../lib/activity";
 import { chipsFrom, percentStyle, type Chip, type Point } from "../../lib/overlay";
 import type {
+  AppSettings,
   LiveUpdate,
   OcrResult,
   OverlaySession,
   Rect,
+  ThemePref,
   TranslationResult,
 } from "../../types";
 import { OverlayToast } from "./OverlayToast";
@@ -49,6 +58,31 @@ export function Overlay() {
   const [liveActive, setLiveActive] = useState(false);
   const [latency, setLatency] = useState<number | null>(null);
   const [masked, setMasked] = useState(false);
+  const [theme, setTheme] = useState<ThemePref>(DEFAULT_THEME);
+  const [overlayBackdrop, setOverlayBackdrop] = useState(DEFAULT_OVERLAY_BACKDROP);
+  useThemeSync(theme);
+
+  useEffect(() => {
+    const applySettings = (s: Partial<AppSettings>) => {
+      if (s.theme === "light" || s.theme === "dark" || s.theme === "system") setTheme(s.theme);
+      if (typeof s.overlayBackdrop === "boolean") setOverlayBackdrop(s.overlayBackdrop);
+      const root = document.documentElement;
+      root.style.setProperty(
+        "--overlay-card-alpha",
+        String(typeof s.overlayOpacity === "number" ? s.overlayOpacity : DEFAULT_OVERLAY_OPACITY),
+      );
+      root.style.setProperty(
+        "--overlay-font-scale",
+        String(typeof s.overlayFontScale === "number" ? s.overlayFontScale : DEFAULT_OVERLAY_FONT_SCALE),
+      );
+    };
+    void invoke<AppSettings>("load_settings").then(applySettings).catch(() => {});
+    let unlisten = () => {};
+    void listen<AppSettings>("settings-changed", ({ payload }) => applySettings(payload)).then((fn) => {
+      unlisten = fn;
+    });
+    return () => unlisten();
+  }, []);
   const liveRef = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null);
 
@@ -358,6 +392,7 @@ export function Overlay() {
           imageUrl={imageUrl}
           live={false}
           chips={chips}
+          backdrop={overlayBackdrop}
           sourceLanguage={session.sourceLanguage}
           targetLanguage={session.targetLanguage}
           latency={latency}
@@ -371,6 +406,7 @@ export function Overlay() {
           imageUrl={imageUrl}
           live
           chips={chips}
+          backdrop={overlayBackdrop}
           sourceLanguage={session.sourceLanguage}
           targetLanguage={session.targetLanguage}
           latency={latency}

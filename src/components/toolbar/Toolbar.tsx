@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import { DEFAULT_SHORTCUT, DEFAULT_TRANSLATION_CONFIG } from "../../constants";
+import { emitTo, listen } from "@tauri-apps/api/event";
+import {
+  DEFAULT_OVERLAY_BACKDROP,
+  DEFAULT_OVERLAY_FONT_SCALE,
+  DEFAULT_OVERLAY_OPACITY,
+  DEFAULT_SHORTCUT,
+  DEFAULT_THEME,
+  DEFAULT_TRANSLATION_CONFIG,
+} from "../../constants";
 import { useWorkerStatus } from "../../hooks/useWorkerStatus";
 import { useBusyElapsed } from "../../hooks/useBusyElapsed";
+import { useThemeSync } from "../../hooks/useThemeSync";
 import { deriveActivity } from "../../lib/activity";
 import type { LanguageOptionState } from "@/components/ui/LanguageSelect";
 import { PILL, type Dock } from "../../lib/geometry";
-import type { AppSettings, InstallProgress, InstalledPackage, LiveUpdate, OcrEnginePref, OverlaySession, Rect, TranslationConfig } from "../../types";
+import type { AppSettings, InstallProgress, InstalledPackage, LiveUpdate, OcrEnginePref, OverlaySession, Rect, ThemePref, TranslationConfig } from "../../types";
 
 const PROVIDER_LABELS: Record<TranslationConfig["provider"], string> = {
   local: "Local Argos",
@@ -52,6 +60,11 @@ export function Toolbar() {
   const [ocrEngineDefault, setOcrEngineDefault] = useState<OcrEnginePref>("auto");
   const [ocrEngineByLang, setOcrEngineByLang] = useState<Partial<Record<string, OcrEnginePref>>>({});
   const [ocrPackBusy, setOcrPackBusy] = useState(false);
+  const [theme, setTheme] = useState<ThemePref>(DEFAULT_THEME);
+  const [overlayOpacity, setOverlayOpacity] = useState(DEFAULT_OVERLAY_OPACITY);
+  const [overlayFontScale, setOverlayFontScale] = useState(DEFAULT_OVERLAY_FONT_SCALE);
+  const [overlayBackdrop, setOverlayBackdrop] = useState(DEFAULT_OVERLAY_BACKDROP);
+  useThemeSync(theme);
   /** Latest live frame stats (status-bar detail line while live). */
   const [liveLatencyMs, setLiveLatencyMs] = useState<number | null>(null);
   const [liveBlocks, setLiveBlocks] = useState<number | null>(null);
@@ -102,6 +115,10 @@ export function Toolbar() {
         setOcrEngineByLang(saved.ocrEngineByLanguage ?? {});
         setSavedDock(saved.dock);
         setTranslationConfig({ ...DEFAULT_TRANSLATION_CONFIG, ...saved.translationConfig });
+        setTheme(saved.theme === "light" || saved.theme === "system" ? saved.theme : "dark");
+        setOverlayOpacity(typeof saved.overlayOpacity === "number" ? saved.overlayOpacity : DEFAULT_OVERLAY_OPACITY);
+        setOverlayFontScale(typeof saved.overlayFontScale === "number" ? saved.overlayFontScale : DEFAULT_OVERLAY_FONT_SCALE);
+        setOverlayBackdrop(Boolean(saved.overlayBackdrop));
       })
       .catch(() => {})
       .finally(() => {
@@ -124,11 +141,30 @@ export function Toolbar() {
         shortcut,
         ocrEngine: ocrEngineDefault,
         ocrEngineByLanguage: ocrEngineByLang,
+        theme,
+        overlayOpacity,
+        overlayFontScale,
+        overlayBackdrop,
       };
       void invoke("save_settings", { settings }).catch((e) => setError(String(e)));
+      void emitTo("overlay", "settings-changed", settings).catch(() => {});
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [source, target, liveMode, dock, translationConfig, shortcut, ocrEngineDefault, ocrEngineByLang, settingsLoaded]);
+  }, [
+    source,
+    target,
+    liveMode,
+    dock,
+    translationConfig,
+    shortcut,
+    ocrEngineDefault,
+    ocrEngineByLang,
+    theme,
+    overlayOpacity,
+    overlayFontScale,
+    overlayBackdrop,
+    settingsLoaded,
+  ]);
 
   useEffect(() => {
     invoke<InstalledPackage[]>("list_translation_packages")
@@ -494,6 +530,14 @@ export function Toolbar() {
           ocrPackBusy={ocrPackBusy}
           onDropdownOpenChange={setDropdownOpen}
           serviceState={serviceState}
+          theme={theme}
+          onThemeChange={setTheme}
+          overlayOpacity={overlayOpacity}
+          onOverlayOpacityChange={setOverlayOpacity}
+          overlayFontScale={overlayFontScale}
+          onOverlayFontScaleChange={setOverlayFontScale}
+          overlayBackdrop={overlayBackdrop}
+          onOverlayBackdropChange={setOverlayBackdrop}
         />
         <StatusPanel
           live={live}

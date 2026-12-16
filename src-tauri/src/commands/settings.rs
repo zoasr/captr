@@ -53,6 +53,19 @@ pub fn load_settings(app: AppHandle) -> Result<AppSettings, String> {
 			.into_iter()
 			.filter(|(_, engine)| matches!(engine.as_str(), "auto" | "windows" | "builtin"))
 			.collect(),
+		theme: stored
+			.theme
+			.filter(|t| matches!(t.as_str(), "system" | "dark" | "light"))
+			.unwrap_or_else(crate::types::default_theme),
+		overlay_opacity: stored
+			.overlay_opacity
+			.map(|v| v.clamp(0.5, 1.0))
+			.unwrap_or_else(crate::types::default_overlay_opacity),
+		overlay_font_scale: stored
+			.overlay_font_scale
+			.map(|v| v.clamp(0.85, 1.4))
+			.unwrap_or_else(crate::types::default_overlay_font_scale),
+		overlay_backdrop: stored.overlay_backdrop.unwrap_or(false),
 		translation_config: TranslationConfig {
 			api_key: load_api_key(&provider),
 			provider,

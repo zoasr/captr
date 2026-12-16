@@ -63,6 +63,14 @@
   --block-edge-strong: #ffffff24;
   --block-fill-solid: #1a1a1a;
   --shadow-strong: rgb(0 0 0 / 0.8);
+  --control-bg: rgb(0 0 0 / 0.25);
+  --control-bg-soft: rgb(255 255 255 / 0.05);
+  --control-bg-hover: rgb(255 255 255 / 0.12);
+  --control-border: rgb(255 255 255 / 0.1);
+  --control-divider: rgb(255 255 255 / 0.06);
+  --overlay-region-scrim: rgb(10 12 16 / 0.45);
+  --overlay-card-alpha: 0.85;
+  --overlay-font-scale: 1;
   --select-edge: #60a5fa;
   --select-fill: #3b82f622;
   --select-confirm: #2563eb;
@@ -78,9 +86,37 @@
   --provider-libretranslate: #2563eb;
   --provider-google-cloud: #4285f4;
   --provider-deepl: #60a5fa;
-  --select-popup-fill: rgb(13 20 32 / 0.95);
-  --select-trigger-edge: #3a4658;
-  --select-trigger-fill: #070b12;
+  --select-popup-fill: rgb(20 20 20 / 0.96);
+  --select-trigger-edge: rgb(255 255 255 / 0.12);
+  --select-trigger-fill: rgb(14 14 14 / 0.72);
+}
+
+html.light {
+  --color-island-ink: #111318;
+  --color-island-muted: #4b5563;
+  --color-island-faint: #6b7280;
+  --block-fill: rgb(248 249 251 / 0.88);
+  --block-fill-solid: #f3f4f6;
+  --block-edge: rgb(0 0 0 / 0.1);
+  --block-edge-strong: rgb(0 0 0 / 0.16);
+  --block-ink: #111318;
+  --block-highlight: rgb(255 255 255 / 0.75);
+  --block-shimmer: rgb(0 0 0 / 0.08);
+  --shadow-strong: rgb(0 0 0 / 0.22);
+  --control-bg: rgb(0 0 0 / 0.05);
+  --control-bg-soft: rgb(0 0 0 / 0.04);
+  --control-bg-hover: rgb(0 0 0 / 0.09);
+  --control-border: rgb(0 0 0 / 0.11);
+  --control-divider: rgb(0 0 0 / 0.08);
+  --overlay-region-scrim: rgb(248 249 251 / 0.55);
+  --select-popup-fill: rgb(248 249 251 / 0.97);
+  --select-trigger-edge: rgb(0 0 0 / 0.12);
+  --select-trigger-fill: rgb(0 0 0 / 0.04);
+  --state-loading: oklch(0.45 0 0);
+  --state-success: oklch(0.56 0.19 145);
+  --state-warning: oklch(0.62 0.17 75);
+  --state-info: oklch(0.54 0.18 245);
+  --state-error: oklch(0.55 0.22 25);
 }
 
 /* Green is earned: only a successful/ready state maps to success. */

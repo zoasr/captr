@@ -8,6 +8,7 @@ type Props = {
   imageUrl: string;
   live: boolean;
   chips: Chip[];
+  backdrop?: boolean;
   sourceLanguage: string;
   targetLanguage: string;
   latency: number | null;
@@ -20,6 +21,7 @@ export function TranslationRegion({
   imageUrl,
   live,
   chips,
+  backdrop,
   sourceLanguage,
   targetLanguage,
   latency,
@@ -55,7 +57,7 @@ export function TranslationRegion({
 
   return (
     <div
-      className={`overlay-region${live ? " live-region" : ""}`}
+      className={`overlay-region${live ? " live-region" : ""}${live && backdrop ? " live-backdrop" : ""}`}
       ref={regionRef}
       style={percentStyle(selection)}
     >

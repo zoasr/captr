@@ -52,6 +52,8 @@ export type InstallProgress = {
  *  only (errors if the pack is missing), or built-in ppocr. */
 export type OcrEnginePref = "auto" | "windows" | "builtin";
 
+export type ThemePref = "system" | "dark" | "light";
+
 export type AppSettings = {
   sourceLanguage: string;
   targetLanguage: string;
@@ -63,6 +65,14 @@ export type AppSettings = {
   ocrEngine: OcrEnginePref;
   /** Per-source-language OCR engine overrides; absent languages use `ocrEngine`. */
   ocrEngineByLanguage: Partial<Record<string, OcrEnginePref>>;
+  /** UI color theme (`system`, `dark`, or `light`). */
+  theme: ThemePref;
+  /** Overlay translation card opacity (0.5 – 1.0). */
+  overlayOpacity: number;
+  /** Overlay translation text scale multiplier (0.85 – 1.4). */
+  overlayFontScale: number;
+  /** Whether to draw a subtle scrim behind the live translation region. */
+  overlayBackdrop: boolean;
 };
 
 export type OverlaySession = {
