@@ -25,7 +25,7 @@
         "shadow": false,
         "alwaysOnTop": true,
         "skipTaskbar": true,
-        "resizable": true
+        "resizable": false
       },
       {
         "label": "dockhint",
@@ -47,15 +47,15 @@
       {
         "label": "main",
         "title": "Captr",
-        "width": 340,
-        "height": 144,
+        "width": 480,
+        "height": 58,
         "center": true,
         "decorations": false,
         "transparent": true,
         "shadow": false,
         "alwaysOnTop": true,
         "skipTaskbar": true,
-        "resizable": true,
+        "resizable": false,
         "maximizable": false
       }
     ],

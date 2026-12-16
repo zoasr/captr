@@ -74,11 +74,36 @@ export function Toolbar() {
   // reassigned every render below so it never reads stale React state.
   const captureRef = useRef(() => {});
 
+  const needsLocalInstall =
+    packagesLoaded &&
+    translationConfig.provider === "local" &&
+    Boolean(target) &&
+    !installed.some((pkg) => pkg.sourceLanguage === source && pkg.targetLanguage === target);
+
+  const activity = deriveActivity({
+    status,
+    live,
+    hasTarget: Boolean(target),
+    ready,
+    serviceState,
+    needsLocalInstall,
+    installing: installBusy,
+    installDetail: installProgress ? installProgressLabel(installProgress) : undefined,
+    installProgress,
+    selecting: busy,
+    error,
+    liveLatencyMs,
+    liveBlocks,
+    sourceLanguage: source,
+    targetLanguage: target || undefined,
+    providerLabel: PROVIDER_LABELS[translationConfig.provider],
+  });
+  const panelStatus = activity.tone;
+
   const {
     collapsed,
     dock,
     dockPreview,
-    dockPreviewLabel,
     peekOpen,
     optionsOpen,
     expanded,
@@ -86,15 +111,43 @@ export function Toolbar() {
     setDropdownOpen,
     setToastCount,
     setStatusDetailOpen,
+    setStatusOpen,
     setHover,
     holdPointer,
     setPeek,
     collapsePanel,
     expandFromPill,
     toggleOptions,
+    togglePin,
     expandFromPeek,
     dockForSelection,
-  } = useToolbarPanel(savedDock);
+  } = useToolbarPanel(savedDock, panelStatus);
+
+  // Docked: hovering reveals the full card; the rail is only the resting state.
+  const showFull = optionsOpen || expanded || (dock === "none" ? !collapsed : peekOpen);
+  const showPill = dock === "none" && collapsed;
+  const showPeek = dock !== "none" && !expanded && !optionsOpen && !peekOpen;
+  const captureLabel = busy
+    ? "Capturing…"
+    : installBusy
+      ? installProgress
+        ? installProgressLabel(installProgress)
+        : "Installing…"
+      : needsLocalInstall
+        ? `Install ${source} → ${target}`
+        : !target
+          ? "Select language"
+          : ready
+            ? live
+              ? "New region"
+              : "Select area"
+            : serviceState === "checking"
+              ? "Checking service…"
+              : serviceState === "unavailable"
+                ? "Service unavailable"
+                : "Loading models…";
+  const primaryDisabled = busy || installBusy || (!ready && !needsLocalInstall);
+  const primaryAction = () => void (needsLocalInstall ? installPackage() : selectArea());
 
   function updateConfig(patch: Partial<TranslationConfig>) {
     setTranslationConfig((current) => ({ ...current, ...patch }));
@@ -362,66 +415,8 @@ export function Toolbar() {
     }
   }
 
-  // Mid-drag dock indication bars on the approached edge(s) (label text
-  // comes from useToolbarPanel; while dragging it renders in the fullscreen
-  // dock-hint window so it can't be clipped by the screen edge).
-  const dockPreviewBars: Record<string, string> = {
-    right: "inset-y-2 right-0 w-[3px]",
-    left: "inset-y-2 left-0 w-[3px]",
-    top: "inset-x-2 top-0 h-[3px]",
-    bottom: "inset-x-2 bottom-0 h-[3px]",
-  };
-
-  // Docked: hovering reveals the full card; the rail is only the resting state.
-  const showFull = optionsOpen || expanded || (dock === "none" ? !collapsed : peekOpen);
-  const showPill = dock === "none" && collapsed;
-  const showPeek = dock !== "none" && !expanded && !optionsOpen && !peekOpen;
-  const needsLocalInstall =
-    packagesLoaded &&
-    translationConfig.provider === "local" &&
-    Boolean(target) &&
-    !installed.some((pkg) => pkg.sourceLanguage === source && pkg.targetLanguage === target);
-  const captureLabel = busy
-    ? "Capturing…"
-    : installBusy
-      ? installProgress
-        ? installProgressLabel(installProgress)
-        : "Installing…"
-      : needsLocalInstall
-        ? `Install ${source} → ${target}`
-        : !target
-          ? "Select language"
-          : ready
-            ? live
-              ? "New region"
-              : "Select area"
-            : serviceState === "checking"
-              ? "Checking service…"
-              : serviceState === "unavailable"
-                ? "Service unavailable"
-                : "Loading models…";
-  const primaryDisabled = busy || installBusy || (!ready && !needsLocalInstall);
-  const primaryAction = () => void (needsLocalInstall ? installPackage() : selectArea());
   const clearLabel = live ? "Stop live" : "Clear";
   const regionActive = live || hasRegion;
-  const activity = deriveActivity({
-    status,
-    live,
-    hasTarget: Boolean(target),
-    ready,
-    serviceState,
-    needsLocalInstall,
-    installing: installBusy,
-    installDetail: installProgress ? installProgressLabel(installProgress) : undefined,
-    installProgress,
-    selecting: busy,
-    error,
-    liveLatencyMs,
-    liveBlocks,
-    sourceLanguage: source,
-    targetLanguage: target || undefined,
-    providerLabel: PROVIDER_LABELS[translationConfig.provider],
-  });
   const { elapsedMs, lastMs } = useBusyElapsed(activity.busyKey);
   // Detail line opens instantly on busy/error, closes after a grace period
   // so the live loop's per-frame busy flips don't thrash the window height.
@@ -437,7 +432,17 @@ export function Toolbar() {
   useEffect(() => {
     setStatusDetailOpen(detailOpen);
   }, [detailOpen, setStatusDetailOpen]);
-  const panelStatus = activity.tone;
+  const statusDrawerOpen =
+    !optionsOpen &&
+    (activity.busy ||
+      activity.tone === "error" ||
+      activity.tone === "install" ||
+      live ||
+      detailOpen ||
+      !status);
+  useEffect(() => {
+    setStatusOpen(statusDrawerOpen);
+  }, [statusDrawerOpen, setStatusOpen]);
 
   // Global shortcut mirrors the primary button's gating (models ready, no
   // install pending); capture itself reuses `selectArea` unchanged.
@@ -508,6 +513,8 @@ export function Toolbar() {
           optionsOpen={optionsOpen}
           onCollapse={() => void collapsePanel()}
           docked={dock !== "none"}
+          pinned={expanded}
+          onTogglePin={() => void togglePin()}
           onToggleOptions={() => void toggleOptions()}
         />
         <OptionsPanel
@@ -540,6 +547,7 @@ export function Toolbar() {
           onOverlayBackdropChange={setOverlayBackdrop}
         />
         <StatusPanel
+          open={statusDrawerOpen}
           live={live}
           status={status}
           activity={activity}
@@ -590,30 +598,6 @@ export function Toolbar() {
           onDismissError={() => setError("")}
           onDismissNotice={() => setNotice("")}
         />
-      )}
-
-      {dockPreview.length > 0 && (
-        <div className="pointer-events-none absolute inset-0 z-30" aria-hidden="true">
-          {/* While dragging, the in-window bars would sit on the window edge,
-              not the screen edge — the fullscreen dock-hint glow is the
-              screen-edge indicator then, and the label anchors by the blob. */}
-          {!dragging &&
-            dockPreview.map((edge) => (
-            <span
-              key={edge}
-              className={`status-tick dock-preview-bar absolute rounded-full shadow-[0_0_14px_var(--panel-accent)] ${dockPreviewBars[edge]}`}
-            />
-          ))}
-          {/* While dragging the label lives in the fullscreen dock-hint
-              window (inward from the landing tab): at the right edge the
-              dragged window is mostly off-screen, so any in-window label
-              beside the blob is clipped by the screen edge. */}
-          {!dragging && (
-            <span className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-white/15 bg-black/80 px-2.5 py-1 text-[10px] font-medium whitespace-nowrap text-white shadow-lg">
-              {dockPreviewLabel}
-            </span>
-          )}
-        </div>
       )}
     </div>
   );

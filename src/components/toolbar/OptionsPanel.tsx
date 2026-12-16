@@ -232,7 +232,7 @@ export function OptionsPanel({
   return (
     <div
       data-open={entered ? true : undefined}
-      className={`${panelMotionClass} ${panelOpenClass} -translate-y-2 data-open:translate-y-0 island-surface block-backed relative z-10 overflow-clip -mt-[2px] -mb-[2px] data-open:mt-0 data-open:mb-0 grid grid-rows-[0fr] data-open:grid-rows-[1fr]`}
+      className={`${panelMotionClass} ${panelOpenClass} transition-[opacity,transform,scale,translate,grid-template-rows,margin-top,margin-bottom] -translate-y-2 data-open:translate-y-0 island-surface block-backed relative z-10 overflow-clip -mt-[2px] -mb-[2px] data-open:mt-0 data-open:mb-0 grid grid-rows-[0fr] data-open:grid-rows-[1fr]`}
     >
       <BlockSurface />
       <div className="min-h-0 overflow-hidden">

@@ -1,11 +1,13 @@
 import { LoaderCircle } from "lucide-react";
 import type { WorkerStatus } from "@/types";
 import { formatDuration, type Activity } from "@/lib/activity";
+import { panelMotionClass, panelOpenClass, usePresence } from "@/lib/motion";
 import { BlockSurface } from "@/components/ui/BlockSurface";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { cn } from "@/lib/utils";
 
 type Props = {
+  open: boolean;
   live: boolean;
   status: WorkerStatus | null;
   activity: Activity;
@@ -21,17 +23,22 @@ function fuseLines(lines: string[]): string[] {
   return [lines[0], lines.slice(1).join(" · ")];
 }
 
-export function StatusPanel({ live, status, activity, detailOpen, elapsedMs, lastMs }: Props) {
+export function StatusPanel({ open, live, status, activity, detailOpen, elapsedMs, lastMs }: Props) {
+  const { mounted, entered } = usePresence(open);
   const lines = fuseLines(activity.detailLines);
   const showLast = !activity.busy && lastMs != null && activity.kind === "ready";
+  if (!mounted) return null;
   return (
     <div
+      data-open={entered ? true : undefined}
       role="status"
       aria-live="polite"
       aria-busy={activity.busy || undefined}
       aria-label={activity.ariaLabel}
       className={cn(
-        "block-backed relative mx-auto flex w-[calc(100%-56px)] shrink-0 flex-col justify-center gap-[3px] px-2.5 transition-[opacity] duration-200",
+        panelMotionClass,
+        panelOpenClass,
+        "-translate-y-1.5 data-open:translate-y-0 block-backed relative flex w-full shrink-0 flex-col justify-center gap-[3px] px-3",
         detailOpen ? "py-[7px]" : "h-9.5",
       )}
     >
@@ -39,7 +46,7 @@ export function StatusPanel({ live, status, activity, detailOpen, elapsedMs, las
       <div className="flex h-[18px] items-center justify-between gap-1.5">
         <span
           className={cn(
-            "inline-flex min-w-0 items-center gap-1.5 text-[10px] font-semibold tracking-[0.02em] uppercase",
+            "inline-flex min-w-0 items-center gap-1.5 text-[10px] font-semibold",
             activity.spinner || activity.kind === "ready" || activity.tone !== "warming"
               ? ""
               : "text-island-muted",

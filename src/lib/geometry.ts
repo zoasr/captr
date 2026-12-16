@@ -7,35 +7,33 @@ export type Geometry = {
 };
 
 export const DEFAULT_DOCK: Dock = "right";
-/** 98px control card + 2px gap + 38px status slip + 6px breathing room. */
-export const FULL: Shape = { width: 340, height: 144 };
+/** 52px single-row command bar + 6px breathing room. Status drawer unfolds below when active. */
+export const FULL: Shape = { width: 480, height: 58 };
 /** Fixed window size while options are open. The card's height animates in
- *  CSS (grid rows) inside it; sized to cover the tallest provider variant. */
-export const FULL_OPTIONS: Shape = { width: 340, height: 580 };
-export const PILL: Shape = { width: 332, height: 48 };
-/** Resting dock: a short tab parked flush on a screen edge at any monitor size. */
-export const RAIL_THICKNESS = 44;
-export const TAB_LENGTH = 120;
+ *  CSS (grid rows) inside it; sized to cover the tallest provider variant + HUD controls. */
+export const FULL_OPTIONS: Shape = { width: 480, height: 640 };
+export const PILL: Shape = { width: 320, height: 48 };
+/** Resting dock: a sleek edge-flush status notch parked on any screen edge. */
+export const RAIL_THICKNESS = 22;
+export const TAB_LENGTH = 88;
 export const RAIL_MARGIN = 24;
 /** Grace before a docked peek retracts on pointer-leave. */
-export const PEEK_LEAVE_MS = 200;
+export const PEEK_LEAVE_MS = 260;
 /** CSS presence exit (--card-duration / usePresence default). Window
  *  shrinks wait this long so outgoing panels finish their CSS exit in the
  *  old window; grows resize instantly and entrances play in the new one. */
-export const PANEL_EXIT_MS = 280;
+export const PANEL_EXIT_MS = 220;
 export const EDGE_SNAP = 12;
 
 /** Extra window height while a Base UI Select popup is open, so the portal
- *  popup isn't clipped by the small FULL/PILL window. Popups are height-
- *  capped and scroll internally (select.tsx max-h 15rem), so this only
- *  needs the capped popup plus its offset below the trigger. */
+ *  popup isn't clipped by the small FULL/PILL window. */
 export const DROPDOWN_EXTRA_HEIGHT = 260;
 export const OPTIONS_DROPDOWN_EXTRA_HEIGHT = 120;
 /** Window height reserved per visible status toast, below the panel. */
 export const TOAST_EXTRA_HEIGHT = 68;
-/** Extra window height when the status bar's second detail line is open
- *  (two 10px lines + gap/padding over the 38px slip). Only FULL-based
- *  shapes grow — pill/peek rail keep their fixed heights. */
+/** Extra window height when the status drawer is visible below the command bar
+ *  (38px slip + 2px gap), plus 32px more when its second detail line is open. */
+export const STATUS_BAR_EXTRA_HEIGHT = 40;
 export const STATUS_DETAIL_EXTRA_HEIGHT = 32;
 
 /** A docked panel rests as a screen-edge rail, reveals a card on hover, and
@@ -50,12 +48,14 @@ export function shapeFor(
   toastCount = 0,
   dropdownOpen = false,
   detailOpen = false,
+  statusOpen = false,
 ): Shape {
-  const grow = (shape: Shape, extra = DROPDOWN_EXTRA_HEIGHT, includeDetail = false): Shape => {
+  const grow = (shape: Shape, extra = DROPDOWN_EXTRA_HEIGHT, includeStatus = false): Shape => {
     const add =
       (dropdownOpen ? extra : 0) +
       toastCount * TOAST_EXTRA_HEIGHT +
-      (includeDetail && detailOpen ? STATUS_DETAIL_EXTRA_HEIGHT : 0);
+      (includeStatus && statusOpen ? STATUS_BAR_EXTRA_HEIGHT : 0) +
+      (includeStatus && statusOpen && detailOpen ? STATUS_DETAIL_EXTRA_HEIGHT : 0);
     return add ? { ...shape, height: shape.height + add } : shape;
   };
   // Fixed token height (no JS layout measurement): the options card
@@ -68,14 +68,12 @@ export function shapeFor(
     if (expanded) return grow(collapsed ? PILL : FULL, DROPDOWN_EXTRA_HEIGHT, !collapsed);
     if (peek) return grow(FULL, DROPDOWN_EXTRA_HEIGHT, true);
     const vertical = dock === "left" || dock === "right";
-    if (!monitor) return vertical ? { width: 40, height: TAB_LENGTH } : { width: TAB_LENGTH, height: 40 };
+    if (!monitor) return vertical ? { width: RAIL_THICKNESS, height: TAB_LENGTH } : { width: TAB_LENGTH, height: RAIL_THICKNESS };
     const scale = monitor.scaleFactor || 1;
     const long = (vertical ? monitor.size.height : monitor.size.width) / scale;
-    const short = (vertical ? monitor.size.width : monitor.size.height) / scale;
-    // Fixed-feel tab at desktop sizes, shrinking to fit small/short edges.
+    // Sleek edge-flush notch at desktop sizes, shrinking to fit short edges.
     const length = Math.max(40, Math.min(TAB_LENGTH, Math.round(long) - RAIL_MARGIN * 2));
-    const thickness = Math.max(32, Math.min(RAIL_THICKNESS, Math.round(short * 0.045)));
-    return vertical ? { width: thickness, height: length } : { width: length, height: thickness };
+    return vertical ? { width: RAIL_THICKNESS, height: length } : { width: length, height: RAIL_THICKNESS };
   }
   return grow(collapsed ? PILL : FULL, DROPDOWN_EXTRA_HEIGHT, !collapsed);
 }

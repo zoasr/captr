@@ -42,7 +42,7 @@
     0.999 83.7%,
     1
   );
-  --card-duration: 280ms;
+  --card-duration: 220ms;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --state-success: oklch(0.723 0.219 142.136);
   --state-loading: oklch(0.556 0 0);
@@ -58,7 +58,7 @@
   --block-edge: #ffffff14;
   --block-backdrop: blur(12px) saturate(1.25);
   --block-ink: #fff;
-  --block-highlight: #ffffff0a;
+  --block-highlight: #ffffff10;
   --block-shimmer: rgb(255 255 255 / 0.12);
   --block-edge-strong: #ffffff24;
   --block-fill-solid: #1a1a1a;
@@ -194,70 +194,51 @@ html.light {
 
 /* Hovered panels go opaque: translucent at rest, solid fill on hover
    (the peek tab carries its surface itself, hence the second selector). */
-.block-backed:hover > .block-surface,
-.peek-surface:hover {
-  background-color: var(--block-fill-solid);
+@media (hover: hover) and (pointer: fine) {
+  .block-backed:hover > .block-surface,
+  .peek-surface:hover {
+    background-color: var(--block-fill-solid);
+  }
 }
 
 .status-tick {
   background: var(--panel-accent);
 }
 
-/* Fullscreen dock-landing glow in the dockhint window: a neon tab outline
-   flush on the edge the panel will snap to. Accent comes from data-status. */
+/* Fullscreen dock-landing preview in the dockhint window: a 6px-radius
+   rigid block outline flush on the edge the panel will snap to. */
 .dock-hint-glow {
   position: absolute;
-  border: 1.5px solid color-mix(in oklch, var(--panel-accent) 80%, transparent);
-  background: linear-gradient(
-    135deg,
-    color-mix(in oklch, var(--panel-accent) 18%, transparent),
-    color-mix(in oklch, var(--panel-accent) 6%, transparent)
-  );
-  animation:
-    dock-hint-in 200ms ease-out both,
-    dock-hint-breathe 2.4s ease-in-out 200ms infinite alternate;
+  border: 1.5px solid color-mix(in oklch, var(--panel-accent) 85%, transparent);
+  background: color-mix(in oklch, var(--panel-accent) 14%, var(--block-fill));
+  box-shadow:
+    inset 0 1px 0 var(--block-highlight),
+    0 12px 32px -12px var(--shadow-strong);
+  animation: dock-hint-in 160ms var(--ease-out) both;
 }
 .dock-hint-right {
-  border-radius: 12px 0 0 12px;
+  border-radius: var(--block-radius) 0 0 var(--block-radius);
+  transform-origin: 100% 50%;
 }
 .dock-hint-left {
-  border-radius: 0 12px 12px 0;
+  border-radius: 0 var(--block-radius) var(--block-radius) 0;
+  transform-origin: 0% 50%;
 }
 .dock-hint-top {
-  border-radius: 0 0 12px 12px;
+  border-radius: 0 0 var(--block-radius) var(--block-radius);
+  transform-origin: 50% 0%;
 }
 .dock-hint-bottom {
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--block-radius) var(--block-radius) 0 0;
+  transform-origin: 50% 100%;
+}
+.dock-hint-label {
+  animation: dock-hint-in 160ms var(--ease-out) both;
 }
 @keyframes dock-hint-in {
   from {
     opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@keyframes dock-hint-breathe {
-  from {
-    box-shadow:
-      0 0 14px 1px color-mix(in oklch, var(--panel-accent) 35%, transparent),
-      inset 0 0 14px color-mix(in oklch, var(--panel-accent) 28%, transparent);
-  }
-  to {
-    box-shadow:
-      0 0 26px 3px color-mix(in oklch, var(--panel-accent) 55%, transparent),
-      inset 0 0 22px color-mix(in oklch, var(--panel-accent) 42%, transparent);
-  }
-}
-
-/* Mid-drag dock preview bars grow toward the edge being approached. */
-.dock-preview-bar {
-  animation: dock-preview-in 180ms ease-out both;
-}
-@keyframes dock-preview-in {
-  from {
-    opacity: 0;
-    transform: scale(0.7);
+    transform: scale(0.95);
   }
   to {
     opacity: 1;
@@ -266,7 +247,7 @@ html.light {
 }
 
 .segment-indicator {
-  border-radius: 8px;
+  border-radius: 4px;
   background: color-mix(in oklch, var(--panel-accent) 20%, transparent);
   box-shadow: none;
 }
@@ -275,22 +256,6 @@ html.light {
    `active:` utilities in the JSX (lib/motion.ts `panelMotionClass`);
    only the pulse keyframes and the reduced-motion overrides below
    (which must beat utility ordering) live here. */
-/* Drag blob morph (animate-[drag-blob_…] in FullPanel/PillPanel). */
-@keyframes drag-blob {
-  0%,
-  100% {
-    border-radius: 62% 38% 55% 45% / 58% 42% 55% 45%;
-    transform: rotate(0deg) scale(1);
-  }
-  33% {
-    border-radius: 42% 58% 45% 55% / 66% 34% 64% 36%;
-    transform: rotate(3deg) scale(1.06);
-  }
-  66% {
-    border-radius: 55% 45% 63% 37% / 40% 62% 38% 60%;
-    transform: rotate(-3deg) scale(0.95);
-  }
-}
 
 /* Indeterminate install bar (index fetch / extracting / unknown size). */
 @keyframes install-indeterminate {
@@ -322,17 +287,18 @@ html.light {
   }
 }
 
-/* Sileo button grammar: tinted translucent fill, state-coloured label. */
+/* Sileo button grammar: tinted translucent fill, crisp accent border, state-coloured label. */
 .island-primary {
-  border: 0;
-  border-radius: 9999px;
-  background: color-mix(in oklch, var(--panel-accent) 15%, transparent);
+  border: 1px solid color-mix(in oklch, var(--panel-accent) 30%, transparent);
+  border-radius: 5px;
+  background: color-mix(in oklch, var(--panel-accent) 20%, transparent);
   color: var(--panel-accent);
   box-shadow: none;
-  transition: background-color 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 .island-primary:hover:not(:disabled) {
-  background: color-mix(in oklch, var(--panel-accent) 25%, transparent);
+  border-color: color-mix(in oklch, var(--panel-accent) 45%, transparent);
+  background: color-mix(in oklch, var(--panel-accent) 28%, transparent);
 }
 
 .island-shimmer {
@@ -366,9 +332,9 @@ html.light {
 
 @media (prefers-reduced-motion: reduce) {
   .island-shimmer::after,
-  .dock-preview-bar,
   .install-indeterminate,
   .dock-hint-glow,
+  .dock-hint-label,
   .status-detail {
     animation: none !important;
   }
@@ -401,9 +367,5 @@ html.light {
   .live-dot {
     animation: none !important;
     opacity: 1;
-  }
-  .drag-blob {
-    animation: none !important;
-    scale: none !important;
   }
 }

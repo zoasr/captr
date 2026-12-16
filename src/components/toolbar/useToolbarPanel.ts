@@ -24,7 +24,7 @@ import {
  * Window shape, edge snapping and hover peek for the floating toolbar.
  * All animation state lives in refs so the render state can stay minimal.
  */
-export function useToolbarPanel(initialDock: Dock = "none") {
+export function useToolbarPanel(initialDock: Dock = "none", panelStatus = "live") {
   const [collapsed, setCollapsed] = useState(false);
   const [dock, setDock] = useState<Dock>(initialDock);
   /** Edges the dragged panel is touching right now; empty when not near any. */
@@ -47,7 +47,9 @@ export function useToolbarPanel(initialDock: Dock = "none") {
   const dropdownOpenRef = useRef(false);
   const toastCountRef = useRef(0);
   const detailOpenRef = useRef(false);
+  const statusOpenRef = useRef(false);
   const hoverRef = useRef(false);
+  const suppressPeekUntilLeaveRef = useRef(false);
   const collapsedRef = useRef(false);
   const dockRef = useRef<Dock>(initialDock);
   const peekRef = useRef(false);
@@ -108,6 +110,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
       toastCountRef.current,
       dropdownOpenRef.current,
       detailOpenRef.current,
+      statusOpenRef.current,
     );
     const toWidth = Math.round(shape.width * scale);
     const toHeight = Math.round(shape.height * scale);
@@ -215,6 +218,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
       toastCountRef.current,
       dropdownOpenRef.current,
       detailOpenRef.current,
+      statusOpenRef.current,
     );
     const scale = monitor.scaleFactor || 1;
     if (
@@ -324,7 +328,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
         if (cancelled) return;
       }
       const preview = dockPreviewPos;
-      const hints = dockPreview.map((edge, i) => {
+      const hints = dockPreview.slice(0, 1).map((edge, i) => {
         const shape = shapeFor(collapsedRef.current, edge, false, false, false, monitor);
         const vertical = edge === "left" || edge === "right";
         const along = preview
@@ -347,13 +351,13 @@ export function useToolbarPanel(initialDock: Dock = "none") {
           label: i === 0 ? dockPreviewLabel : "",
         };
       });
-      await emitTo("dockhint", "dock-hint", hints).catch(() => {});
+      await emitTo("dockhint", "dock-hint", { hints, status: panelStatus }).catch(() => {});
       if (!cancelled) await hintWin.show().catch(() => {});
     })();
     return () => {
       cancelled = true;
     };
-  }, [dockPreview, dockPreviewPos, dockPreviewLabel]);
+  }, [dockPreview, dockPreviewPos, dockPreviewLabel, panelStatus]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -448,6 +452,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
 
   function setHover(hovering: boolean) {
     hoverRef.current = hovering;
+    if (!hovering) suppressPeekUntilLeaveRef.current = false;
   }
 
   function holdPointer() {
@@ -460,7 +465,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     if (dockRef.current === "none" || pointerDownRef.current) return;
     window.clearTimeout(peekTimerRef.current);
     if (next) {
-      if (peekRef.current) return;
+      if (peekRef.current || suppressPeekUntilLeaveRef.current) return;
       peekRef.current = true;
       setPeekOpen(true);
       void applyPanel();
@@ -477,17 +482,16 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     }, PEEK_LEAVE_MS);
   }
 
-  // Docked: leave the pinned card and return to the resting tab, without
-  // touching the floating pill preference. Floating: collapse to the pill.
+  // Docked: retract immediately to the resting edge tab and suppress hover
+  // re-open until the pointer leaves. Floating: collapse to the pill.
   async function collapsePanel() {
     window.clearTimeout(peekTimerRef.current);
     if (dockRef.current !== "none") {
       expandedRef.current = false;
       setExpanded(false);
-      // Keep the tab revealed while the pointer is still over the window;
-      // otherwise it disappears until the pointer leaves and returns.
-      peekRef.current = hoverRef.current;
-      setPeekOpen(peekRef.current);
+      suppressPeekUntilLeaveRef.current = hoverRef.current;
+      peekRef.current = false;
+      setPeekOpen(false);
     } else {
       collapsedRef.current = true;
       setCollapsed(true);
@@ -530,7 +534,7 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     void applyPanel();
   }
 
-  // Grow/shrink the FULL window for the status bar's second detail line.
+  // Grow/shrink the FULL window for the adaptive status drawer and its second detail line.
   const setStatusDetailOpen = useCallback(
     (open: boolean) => {
       if (detailOpenRef.current === open) return;
@@ -539,6 +543,30 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     },
     [applyPanel],
   );
+
+  const setStatusOpen = useCallback(
+    (open: boolean) => {
+      if (statusOpenRef.current === open) return;
+      statusOpenRef.current = open;
+      void applyPanel();
+    },
+    [applyPanel],
+  );
+
+  async function togglePin() {
+    if (dockRef.current === "none") return;
+    window.clearTimeout(peekTimerRef.current);
+    const next = !expandedRef.current;
+    expandedRef.current = next;
+    setExpanded(next);
+    if (next) {
+      peekRef.current = true;
+      setPeekOpen(true);
+    } else if (!hoverRef.current) {
+      setPeek(false);
+    }
+    await applyPanel();
+  }
 
   async function toggleOptions() {
     window.clearTimeout(peekTimerRef.current);
@@ -595,12 +623,14 @@ export function useToolbarPanel(initialDock: Dock = "none") {
     setDropdownOpen,
     setToastCount,
     setStatusDetailOpen,
+    setStatusOpen,
     setHover,
     holdPointer,
     setPeek,
     collapsePanel,
     expandFromPill,
     toggleOptions,
+    togglePin,
     expandFromPeek,
     dockForSelection,
   };

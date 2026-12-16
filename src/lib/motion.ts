@@ -1,5 +1,5 @@
-import { useEffect, useState, type CSSProperties } from "react";
-import { RAIL_THICKNESS, TAB_LENGTH, type Dock } from "./geometry";
+import { useEffect, useState } from "react";
+import { PANEL_EXIT_MS, type Dock } from "./geometry";
 
 /**
  * CSS-presence replacement for Motion's AnimatePresence on the toolbar:
@@ -10,11 +10,8 @@ import { RAIL_THICKNESS, TAB_LENGTH, type Dock } from "./geometry";
  * entering transition from that closed state actually runs.
  * Initial mount with `open=true` starts entered — no startup animation,
  * matching the old `AnimatePresence initial={false}`.
- * ponytail: fixed exitMs timer, not transitionend — panels are few and
- * the duration is a single token (--card-duration); revisit if per-panel
- * durations diverge.
  */
-export function usePresence(open: boolean, exitMs = 280) {
+export function usePresence(open: boolean, exitMs = PANEL_EXIT_MS) {
   const [mounted, setMounted] = useState(open);
   const [entered, setEntered] = useState(open);
   useEffect(() => {
@@ -41,34 +38,17 @@ export function usePresence(open: boolean, exitMs = 280) {
  * Shared Tailwind state classes for presence panels. State is the
  * presence of the `data-open` attribute (see usePresence callers);
  * closed styles are the base classes, open styles are `data-open:…`.
+ * GPU-only properties (opacity, transform/scale/translate) — no layout or blur.
  */
 export const panelMotionClass =
-  "motion-panel transition-[opacity,transform,filter,scale,clip-path,grid-template-rows,margin-top,margin-bottom] duration-[var(--card-duration)] ease-[var(--card-spring-easing)] motion-reduce:transition-[opacity] motion-reduce:duration-[80ms]";
+  "motion-panel transition-[opacity,transform,scale,translate] duration-[var(--card-duration)] ease-[var(--card-spring-easing)] motion-reduce:transition-[opacity] motion-reduce:duration-[80ms]";
 export const panelOpenClass =
-  "opacity-0 blur-[4px] pointer-events-none data-open:opacity-100 data-open:blur-none data-open:pointer-events-auto";
+  "opacity-0 pointer-events-none data-open:opacity-100 data-open:pointer-events-auto";
 
-/**
- * Drag-blob preview of the docked landing shape while a dock preview is
- * active: merge over the blob's grip base style so it morphs (width/height/
- * left/top/border-radius transitioned in CSS) into the rail rect flush to
- * the previewed edge, centered along it — the size/position the panel will
- * occupy on release. Undefined edge = plain grip blob.
- */
-export function dockPreviewBlobStyle(edge: Dock | undefined): CSSProperties | undefined {
-  if (!edge || edge === "none") return undefined;
-  const vertical = edge === "left" || edge === "right";
-  const size = vertical
-    ? { width: RAIL_THICKNESS, height: TAB_LENGTH }
-    : { width: TAB_LENGTH, height: RAIL_THICKNESS };
-  const along = `calc(50% - ${TAB_LENGTH / 2}px)`;
-  const flush = `calc(100% - ${RAIL_THICKNESS}px)`;
-  const pos: CSSProperties =
-    edge === "right"
-      ? { left: flush, top: along, borderRadius: "6px 0 0 6px" }
-      : edge === "left"
-        ? { left: 0, top: along, borderRadius: "0 6px 6px 0" }
-        : edge === "top"
-          ? { left: along, top: 0, borderRadius: "0 0 6px 6px" }
-          : { left: along, top: flush, borderRadius: "6px 6px 0 0" };
-  return { ...pos, ...size, animation: "none" };
-}
+/** Edge bar classes for the approached dock side while dragging. */
+export const DOCK_EDGE_GLOW: Partial<Record<Exclude<Dock, "none">, string>> = {
+  right: "inset-y-1.5 right-0 w-[2.5px] rounded-l-full",
+  left: "inset-y-1.5 left-0 w-[2.5px] rounded-r-full",
+  top: "inset-x-1.5 top-0 h-[2.5px] rounded-b-full",
+  bottom: "inset-x-1.5 bottom-0 h-[2.5px] rounded-t-full",
+};

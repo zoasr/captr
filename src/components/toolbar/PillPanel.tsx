@@ -1,6 +1,7 @@
 import { LoaderCircle, MousePointerClick, Radio } from "lucide-react";
-import { dockPreviewBlobStyle, panelMotionClass, panelOpenClass, usePresence } from "@/lib/motion";
+import { DOCK_EDGE_GLOW, panelMotionClass, panelOpenClass, usePresence } from "@/lib/motion";
 import type { Dock } from "@/lib/geometry";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ArrowIcon, ClearIcon, CropIcon, DownloadIcon, ExpandIcon, GripIcon } from "@/components/ui/Icons";
 import { BlockSurface } from "@/components/ui/BlockSurface";
@@ -69,33 +70,29 @@ export function PillPanel({
 }: Props) {
   const { mounted, entered } = usePresence(open);
   if (!mounted) return null;
+  const previewEdge = dockPreviewEdge && dockPreviewEdge !== "none" ? dockPreviewEdge : undefined;
   return (
     <div
       data-open={entered ? true : undefined}
-      className={`${panelMotionClass} ${panelOpenClass} scale-95 data-open:scale-100 island-surface block-backed absolute inset-x-0 top-0 flex h-12 items-center gap-1 px-2 group-data-[dragging=true]:[&>*:not(.drag-blob)]:pointer-events-none group-data-[dragging=true]:[&>*:not(.drag-blob)]:opacity-0`}
+      className={`${panelMotionClass} ${panelOpenClass} scale-[0.96] data-open:scale-100 island-surface block-backed absolute inset-x-0 top-0 flex h-12 items-center gap-1 px-2 [transform-origin:16px_24px] group-data-[dragging=true]:pointer-events-none group-data-[dragging=true]:opacity-90 group-data-[dragging=true]:scale-[0.98] motion-reduce:group-data-[dragging=true]:scale-100`}
     >
       <BlockSurface />
-      {/* Drag blob at the grip (center 16×24); content fades out above. */}
-      <span
-        aria-hidden="true"
-        style={{
-          inset: "auto",
-          left: 0,
-          top: 2,
-          width: 44,
-          height: 44,
-          borderRadius: "50%",
-          ...dockPreviewBlobStyle(dockPreviewEdge),
-        }}
-        className="drag-blob block-surface pointer-events-none absolute opacity-0 scale-[0.6] transition-[opacity,scale,width,height,left,top,border-radius] duration-[var(--card-duration)] ease-[var(--card-spring-easing)] group-data-[dragging=true]:opacity-100 group-data-[dragging=true]:scale-100 group-data-[dragging=true]:animate-[drag-blob_1.8s_ease-in-out_infinite]"
-      />
+      {previewEdge && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "status-tick pointer-events-none absolute z-30 hidden shadow-[0_0_10px_var(--panel-accent)] group-data-[dragging=true]:block",
+            DOCK_EDGE_GLOW[previewEdge],
+          )}
+        />
+      )}
       <div className="relative flex min-w-0 flex-1 items-center gap-0.5 transition-[opacity] duration-200">
         <span
           data-drag-handle
           data-tauri-drag-region="deep"
           title="Drag to move"
           aria-label="Drag to move"
-          className="flex h-7 w-4 shrink-0 cursor-grab touch-none items-center justify-center gap-0.5 rounded-[8px] bg-white/[0.05] text-island-faint transition-colors hover:bg-white/[0.12] hover:text-island-ink active:cursor-grabbing"
+          className="flex h-7 w-4 shrink-0 cursor-grab touch-none items-center justify-center gap-0.5 rounded-[5px] bg-white/[0.05] text-island-faint transition-colors hover:bg-white/[0.12] hover:text-island-ink group-data-[dragging=true]:bg-white/[0.16] group-data-[dragging=true]:text-island-ink active:cursor-grabbing"
         >
           <span className="status-tick h-3.5 w-0.5" aria-hidden="true" />
           <GripIcon />
@@ -129,7 +126,7 @@ export function PillPanel({
           <SelectTrigger
             aria-label="Mode"
             size="sm"
-            className="h-7 w-[60px] shrink-0 rounded-[8px] border-white/10 bg-black/25 px-1.5 text-[10px] text-island-ink focus-visible:border-brand/60 focus-visible:ring-2 focus-visible:ring-brand/25 dark:bg-black/25 [&>svg]:hidden"
+            className="h-7 w-[60px] shrink-0 rounded-[5px] border-white/10 bg-black/25 px-1.5 text-[10px] text-island-ink focus-visible:border-brand/60 focus-visible:ring-2 focus-visible:ring-brand/25 dark:bg-black/25 [&>svg]:hidden"
           >
             <SelectValue>
               {(value: string | null) => {

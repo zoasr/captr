@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, Pin, PinOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BlockSurface } from "@/components/ui/BlockSurface";
 import {
@@ -35,8 +35,10 @@ type Props = {
   onResize: () => void;
   onClear: () => void;
   onCollapse: () => void;
-  /** Docked: collapse is disabled — moving the pointer away retracts to the tab. */
+  /** Docked: show Pin/Unpin and Hide to edge. */
   docked: boolean;
+  pinned?: boolean;
+  onTogglePin?: () => void;
   onToggleOptions: () => void;
   onDropdownOpenChange?: (open: boolean) => void;
   getSourceState?: (code: string) => LanguageOptionState;
@@ -63,16 +65,13 @@ export function PrimaryPanel({
   onClear,
   onCollapse,
   docked,
+  pinned,
+  onTogglePin,
   onToggleOptions,
   onDropdownOpenChange,
   getSourceState,
   getTargetState,
 }: Props) {
-  // Mode pill geometry, measured from the real toggle buttons (replaces
-  // Motion's layoutId FLIP and the old hard-coded 48px offset). Layout
-  // `offset*` values, not rects, so the panel's scale enter/exit
-  // animation can't skew the measurement. Wrapper is the buttons'
-  // offsetParent (relative, ToggleGroup itself stays static).
   const modeGroupRef = useRef<HTMLDivElement>(null);
   const [pill, setPill] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   useLayoutEffect(() => {
@@ -91,91 +90,78 @@ export function PrimaryPanel({
   }, [liveMode]);
 
   return (
-    <div className="island-surface block-backed relative z-10 flex h-[98px] shrink-0 flex-col justify-center gap-2 px-3 py-2 transition-[opacity] duration-200">
+    <div className="island-surface block-backed relative z-10 flex h-[52px] shrink-0 items-center gap-1.5 px-2.5 transition-[opacity] duration-200">
       <BlockSurface />
-      <div className="relative flex h-7 items-center gap-1.5">
-        <span
-          data-drag-handle
-          data-tauri-drag-region="deep"
-          title="Drag to move"
-          aria-label="Drag to move"
-          className="flex h-7 w-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-[8px] bg-white/[0.05] text-island-faint transition-colors hover:bg-white/[0.12] hover:text-island-ink active:cursor-grabbing [&_svg]:size-3.5"
-        >
-          <GripIcon />
-        </span>
-        <span className="status-tick h-4 w-0.5 shrink-0" aria-hidden="true" />
-        <LanguageSelect label="Source language" value={source} onChange={onSourceChange} stateFor={getSourceState} onOpenChange={onDropdownOpenChange} />
+      <span
+        data-drag-handle
+        data-tauri-drag-region="deep"
+        title="Drag to move"
+        aria-label="Drag to move"
+        className="relative z-10 flex h-7 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-[5px] bg-[var(--control-bg-soft)] text-island-faint transition-colors hover:bg-[var(--control-bg-hover)] hover:text-island-ink group-data-[dragging=true]:bg-[var(--control-bg-hover)] group-data-[dragging=true]:text-island-ink active:cursor-grabbing [&_svg]:size-3.5"
+      >
+        <GripIcon />
+      </span>
+      <span className="status-tick relative z-10 h-4 w-0.5 shrink-0 rounded-full" aria-hidden="true" />
+      <div className="relative z-10 flex min-w-0 flex-1 items-center gap-1">
+        <LanguageSelect label="Source language" value={source} onChange={onSourceChange} compact stateFor={getSourceState} onOpenChange={onDropdownOpenChange} />
         <span className="shrink-0 text-island-faint">
-          <ArrowIcon />
+          <ArrowIcon size={12} />
         </span>
-        <LanguageSelect label="Target language" value={target} onChange={onTargetChange} placeholder="Select…" stateFor={getTargetState} onOpenChange={onDropdownOpenChange} />
-        <Button
-          variant="icon"
-          size="icon"
-          className="size-7 disabled:pointer-events-auto"
-          disabled={docked}
-          title={docked ? "Docked — move pointer away to hide" : "Collapse panel"}
-          aria-label={docked ? "Collapse panel (unavailable while docked)" : "Collapse panel"}
-          onClick={onCollapse}
-        >
-          <CollapseIcon />
-        </Button>
+        <LanguageSelect label="Target language" value={target} onChange={onTargetChange} placeholder="Select…" compact stateFor={getTargetState} onOpenChange={onDropdownOpenChange} />
       </div>
 
-      <div className="relative flex h-9 items-center gap-1.5">
-        <div ref={modeGroupRef} className="relative w-fit">
-          {/* Sliding mode indicator, positioned from measured button
-              geometry above; paints under the (transparent-bg) items. */}
-          <span
-            aria-hidden="true"
-            data-live={liveMode ? true : undefined}
-            style={
-              pill
-                ? { transform: `translate(${pill.x}px, ${pill.y}px)`, width: pill.w, height: pill.h }
-                : { opacity: 0 }
-            }
-            className="mode-pill segment-indicator absolute top-0 left-0 transition-[transform,width,height] duration-[var(--card-duration)] ease-[var(--card-spring-easing)]"
-          />
-          <ToggleGroup
-            value={[liveMode ? "live" : "once"]}
-            onValueChange={(values) => {
-              if (values[0]) onLiveModeChange(values[0] === "live");
-            }}
-            aria-label="Capture mode"
-            className="h-8 gap-0.5 rounded-[10px] border border-white/10 bg-black/25 p-[3px]"
-          >
-            <ToggleGroupItem
-              value="live"
-              className="relative isolate h-[26px] min-w-[46px] rounded-[8px] px-2 text-[11px] aria-pressed:bg-transparent hover:bg-transparent data-[state=on]:text-[var(--panel-accent)]"
-            >
-              <span className="relative z-10">Live</span>
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              value="once"
-              className="relative isolate h-[26px] min-w-[46px] rounded-[8px] px-2 text-[11px] aria-pressed:bg-transparent hover:bg-transparent data-[state=on]:text-[var(--panel-accent)]"
-            >
-              <span className="relative z-10">Once</span>
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-
-        <SpringButton
-          variant="icon"
-          size="icon"
-          className={`size-8 ${optionsOpen ? "border-brand/60 bg-brand/15 text-brand" : ""}`}
-          title="Translation options"
-          aria-label="Translation options"
-          aria-pressed={optionsOpen}
-          onClick={onToggleOptions}
+      <div ref={modeGroupRef} className="relative z-10 w-fit shrink-0">
+        <span
+          aria-hidden="true"
+          data-live={liveMode ? true : undefined}
+          style={
+            pill
+              ? { transform: `translate(${pill.x}px, ${pill.y}px)`, width: pill.w, height: pill.h }
+              : { opacity: 0 }
+          }
+          className="mode-pill segment-indicator absolute top-0 left-0 transition-[transform,width,height] duration-[var(--card-duration)] ease-[var(--card-spring-easing)]"
+        />
+        <ToggleGroup
+          value={[liveMode ? "live" : "once"]}
+          onValueChange={(values) => {
+            if (values[0]) onLiveModeChange(values[0] === "live");
+          }}
+          aria-label="Capture mode"
+          className="h-7 gap-0.5 rounded-[5px] border border-[var(--control-border)] bg-[var(--control-bg)] p-[2px]"
         >
-          <GearIcon />
-        </SpringButton>
+          <ToggleGroupItem
+            value="live"
+            className="relative isolate h-[22px] min-w-[36px] rounded-[4px] px-1.5 text-[10px] aria-pressed:bg-transparent hover:bg-transparent data-[state=on]:text-[var(--panel-accent)]"
+          >
+            <span className="relative z-10">Live</span>
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            value="once"
+            className="relative isolate h-[22px] min-w-[36px] rounded-[4px] px-1.5 text-[10px] aria-pressed:bg-transparent hover:bg-transparent data-[state=on]:text-[var(--panel-accent)]"
+          >
+            <span className="relative z-10">Once</span>
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </div>
 
-        {hasRegion && (
+      <SpringButton
+        variant={needsLocalInstall ? "install" : "island"}
+        size="default"
+        className="relative z-10 h-7 min-w-[84px] max-w-[116px] shrink-0 px-2.5 text-[11px]"
+        onClick={onPrimary}
+        disabled={primaryDisabled}
+        title={captureLabel}
+      >
+        {installBusy ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" /> : needsLocalInstall ? <DownloadIcon /> : <CropIcon />}
+        <span className="truncate">{captureLabel}</span>
+      </SpringButton>
+
+      {hasRegion && (
+        <>
           <SpringButton
             variant="icon"
             size="icon"
-            className="size-8"
+            className="relative z-10 size-7 shrink-0"
             title="Resize region"
             aria-label="Resize region"
             disabled={primaryDisabled}
@@ -183,33 +169,55 @@ export function PrimaryPanel({
           >
             <ResizeIcon />
           </SpringButton>
-        )}
-
-        <SpringButton
-          variant={needsLocalInstall ? "install" : "island"}
-          size="default"
-          className="h-9 min-w-0 flex-1 px-2 text-[11px]"
-          onClick={onPrimary}
-          disabled={primaryDisabled}
-          title={captureLabel}
-        >
-          {installBusy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : needsLocalInstall ? <DownloadIcon /> : <CropIcon />}
-          <span className="truncate">{captureLabel}</span>
-        </SpringButton>
-
-        {hasRegion && (
           <SpringButton
             variant="icon"
             size="icon"
-            className="size-8"
+            className="relative z-10 size-7 shrink-0"
             title={clearLabel}
             aria-label={clearLabel}
             onClick={onClear}
           >
             <ClearIcon live={live} />
           </SpringButton>
-        )}
-      </div>
+        </>
+      )}
+
+      <SpringButton
+        variant="icon"
+        size="icon"
+        className={`relative z-10 size-7 shrink-0 ${optionsOpen ? "border-brand/60 bg-brand/15 text-brand" : ""}`}
+        title="Translation options"
+        aria-label="Translation options"
+        aria-pressed={optionsOpen}
+        onClick={onToggleOptions}
+      >
+        <GearIcon />
+      </SpringButton>
+
+      {docked && onTogglePin && (
+        <Button
+          variant="icon"
+          size="icon"
+          className={`relative z-10 size-7 shrink-0 ${pinned ? "border-brand/60 bg-brand/15 text-brand" : ""}`}
+          title={pinned ? "Unpin from edge" : "Pin open"}
+          aria-label={pinned ? "Unpin from edge" : "Pin open"}
+          aria-pressed={pinned}
+          onClick={onTogglePin}
+        >
+          {pinned ? <PinOff className="size-3.5" aria-hidden="true" /> : <Pin className="size-3.5" aria-hidden="true" />}
+        </Button>
+      )}
+
+      <Button
+        variant="icon"
+        size="icon"
+        className="relative z-10 size-7 shrink-0"
+        title={docked ? "Hide to edge" : "Collapse panel"}
+        aria-label={docked ? "Hide to edge" : "Collapse panel"}
+        onClick={onCollapse}
+      >
+        <CollapseIcon />
+      </Button>
     </div>
   );
 }
