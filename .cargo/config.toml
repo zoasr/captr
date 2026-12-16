@@ -1,0 +1,13 @@
+# Repo-root on purpose: Cargo discovers config from the CWD upward, not from
+# --manifest-path. Agents run at the repo root, `pnpm tauri dev` runs inside
+# src-tauri/ — config only under src-tauri/ meant different rustflags per
+# invocation, i.e. different fingerprints, i.e. a full dep rebuild on switch.
+# Root location applies identically from both directories. Do not move this
+# back under src-tauri/.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[alias]
+# Run from the repo root: cargo check-lib
+# Only captr_lib (all own modules in src-tauri/); skips bin, tests, examples/.
+check-lib = "check --manifest-path src-tauri/Cargo.toml -p captr --lib"
