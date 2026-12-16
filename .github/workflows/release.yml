@@ -124,18 +124,42 @@ jobs:
             Write-Host 'refreshed latest.json signature for SignPath-signed exe'
           }
 
+      # Release body comes from CHANGELOG.md: extract the section matching
+      # the tag (heading `## [<version>]`), fail loudly if it is missing so
+      # a release never ships without notes.
+      - name: Extract release notes from CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME -replace '^v', ''
+          $lines = Get-Content CHANGELOG.md
+          $start = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match "^## \[$([regex]::Escape($tag))\]") { $start = $i; break }
+          }
+          if ($start -lt 0) { throw "CHANGELOG.md has no section for $tag" }
+          $end = $lines.Count
+          for ($i = $start + 1; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^## \[') { $end = $i; break }
+          }
+          $notes = @($lines[$start..($end - 1)] | ForEach-Object { $_.TrimEnd() })
+          while ($notes.Count -gt 0 -and $notes[-1] -eq '') { $notes = @($notes[0..($notes.Count - 2)]) }
+          $notes += '', "**Full Changelog**: https://github.com/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_REF_NAME"
+          $notes | Set-Content release-notes.md -Encoding utf8
+          Get-Content release-notes.md
+
       - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          # Beta policy: tags containing '-' (e.g. v0.1.0-beta.1) publish as
-          # prereleases until a stable tag (v0.2.0) is declared.
+          # Prerelease policy: tags containing '-' (e.g. v0.1.0-alpha.1) publish
+          # as prereleases until a stable tag (v0.2.0) is declared.
           name: Captr ${{ github.ref_name }}
           prerelease: ${{ contains(github.ref_name, '-') }}
+          body_path: release-notes.md
           files: |
             release-artifacts/*.exe
             release-artifacts/*.zip
             release-artifacts/*.sig
             release-artifacts/latest.json
             release-artifacts/SHA256SUMS.txt
-          generate_release_notes: true
