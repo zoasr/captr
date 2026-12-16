@@ -320,17 +320,38 @@ export function Overlay() {
       ? `translating · ${status?.translation.detail ?? ""}`
       : "";
   const phase = [status?.ocr.detail, status?.translation.detail].filter(Boolean).join(" · ");
-  const toastText =
-    error ||
-    (busy
-      ? `${stageLabel || phase || "Working…"}${elapsed}`
+  const toastPrimary = error
+    ? error
+    : busy
+      ? stageLabel || phase || "Working…"
       : liveActive
-        ? `Live${livePhase ? ` · ${livePhase}` : ""}${latency !== null ? ` · frame ${(latency / 1000).toFixed(2)}s` : ""}${chips ? ` · ${chips.length} block${chips.length === 1 ? "" : "s"}` : ""} · toolbar to stop`
+        ? livePhase
+          ? `Live · ${livePhase}`
+          : "Live translating"
         : pendingRect
-          ? "Region adjusted — Confirm to translate · Esc to revert"
+          ? "Region adjusted"
           : selection && !dragStart
-            ? "Drag inside to move · handles to resize · release, then confirm"
-            : "Drag over the text · Esc to cancel");
+            ? "Region selected"
+            : "Drag over text to translate";
+  const toastMeta = !error && busy
+    ? elapsed.replace(/^ · /, "")
+    : !error && liveActive
+      ? [
+          latency !== null ? `${(latency / 1000).toFixed(2)}s` : "",
+          chips ? `${chips.length} block${chips.length === 1 ? "" : "s"}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : "";
+  const toastHint = error
+    ? undefined
+    : liveActive
+      ? "Toolbar to stop"
+      : pendingRect
+        ? "Enter to confirm · Esc to revert"
+        : selection && !dragStart
+          ? "Drag to move or resize"
+          : "Esc to cancel";
   const overlayStatus = error
     ? "error"
     : busy
@@ -383,7 +404,10 @@ export function Overlay() {
       )}
 
       {session && selection && !dragStart && (chips || busy || liveActive) && (
-        <div className="overlay-region region-frame" style={percentStyle(selection)} />
+        <div
+          className={`overlay-region region-frame${liveActive ? " region-frame-live" : ""}`}
+          style={percentStyle(selection)}
+        />
       )}
 
       {session && !session.live && chips && selection && (
@@ -415,7 +439,14 @@ export function Overlay() {
       )}
 
       {(busy || error || !chips || liveActive) && (
-        <OverlayToast text={toastText} state={overlayStatus} busy={busy || (liveActive && workerBusy)} />
+        <OverlayToast
+          text={toastPrimary}
+          meta={toastMeta}
+          hint={toastHint}
+          state={overlayStatus}
+          busy={busy || (liveActive && workerBusy)}
+          live={liveActive}
+        />
       )}
     </div>
   );
