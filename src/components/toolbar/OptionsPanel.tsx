@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { BlockSurface } from "@/components/ui/BlockSurface";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
 import { Select, SelectColorDot, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "cn";
 
@@ -583,7 +584,37 @@ export function OptionsPanel({
             </div>
           </div>
 
+          <div className="flex items-center gap-2">
+            <span id="overlay-opacity-label" className="w-[92px] shrink-0 text-[10px] text-island-faint">Card opacity</span>
+            <Slider
+              min={50}
+              max={100}
+              step={5}
+              aria-labelledby="overlay-opacity-label"
+              value={[Math.round(overlayOpacity * 100)]}
+              onValueChange={(value) => onOverlayOpacityChange((Array.isArray(value) ? value[0] : value) / 100)}
+              className="flex-1 [&_[data-slot=slider-range]]:bg-[var(--panel-accent)]"
+            />
+            <span className="w-8 text-right text-[10px] text-island-muted tabular-nums">
+              {Math.round(overlayOpacity * 100)}%
+            </span>
+          </div>
 
+          <div className="flex items-center gap-2">
+            <span id="overlay-font-scale-label" className="w-[92px] shrink-0 text-[10px] text-island-faint">Text size</span>
+            <Slider
+              min={85}
+              max={140}
+              step={5}
+              aria-labelledby="overlay-font-scale-label"
+              value={[Math.round(overlayFontScale * 100)]}
+              onValueChange={(value) => onOverlayFontScaleChange((Array.isArray(value) ? value[0] : value) / 100)}
+              className="flex-1 [&_[data-slot=slider-range]]:bg-[var(--panel-accent)]"
+            />
+            <span className="w-8 text-right text-[10px] text-island-muted tabular-nums">
+              {Math.round(overlayFontScale * 100)}%
+            </span>
+          </div>
 
           <div className="flex items-center gap-2">
             <span className="w-[92px] shrink-0 text-[10px] text-island-faint">Live scrim</span>
