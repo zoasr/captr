@@ -39,6 +39,16 @@ fn ort_dylib_dir() -> Option<PathBuf> {
         let path = PathBuf::from(path);
         return if path.is_dir() { Some(path) } else { None };
     }
+    // Staged by scripts/stage-resources.ps1 before every release build;
+    // checked before the ort-sys download cache, which is absent on a fresh
+    // CI runner when the cargo target cache hits (ort-sys then never re-runs
+    // its download build script).
+    if let Some(manifest) = env::var_os("CARGO_MANIFEST_DIR") {
+        let resources = PathBuf::from(manifest).join("resources");
+        if resources.join("onnxruntime.dll").is_file() {
+            return Some(resources);
+        }
+    }
     let base = PathBuf::from(env::var_os("LOCALAPPDATA")?)
         .join("ort.pyke.io")
         .join("dfbin")
