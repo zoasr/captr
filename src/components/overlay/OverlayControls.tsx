@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
-import { Check, Copy, LoaderCircle, ScanText, Square } from "lucide-react";
+import { Check, Copy, LoaderCircle, Pause, Play, ScanText, Square } from "lucide-react";
 import { BlockSurface } from "@/components/ui/BlockSurface";
 import { Button } from "@/components/ui/button";
 import { copyText } from "../../lib/clipboard";
@@ -11,7 +11,7 @@ import { copyText } from "../../lib/clipboard";
  *  the app underneath stays usable) and therefore cannot host buttons.
  *  Shown/positioned by Overlay.tsx; text + select-mode arrive via broadcast
  *  events. Only this 264×40 patch ever blocks clicks to the desktop. */
-type LiveStatus = { text: string; meta: string; state: string; busy: boolean };
+type LiveStatus = { text: string; meta: string; state: string; busy: boolean; paused: boolean };
 
 export function OverlayControls() {
   const [text, setText] = useState("");
@@ -49,12 +49,19 @@ export function OverlayControls() {
     void emitTo("overlay", "set-select-mode", enabled).catch(() => {});
   };
 
+  const togglePause = () => {
+    if (!live) return;
+    const next = !live.paused;
+    void invoke("set_live_paused", { paused: next }).catch(() => {});
+    void emitTo("overlay", "set-live-paused", next).catch(() => {});
+  };
+
   return (
     <div data-status={live?.state} className="relative flex h-full w-full items-center justify-center gap-1.5 p-1">
       <BlockSurface />
       {live && (
         <>
-          <span className={`toast-dot shrink-0 ${live.busy ? "toast-dot-busy" : "toast-dot-live"}`} aria-hidden="true">
+          <span className={`toast-dot shrink-0 ${live.busy ? "toast-dot-busy" : live.paused ? "" : "toast-dot-live"}`} aria-hidden="true">
             {live.busy && <LoaderCircle className="size-3 animate-spin motion-reduce:animate-none" />}
           </span>
           <span
@@ -132,7 +139,21 @@ export function OverlayControls() {
         </>
       )}
       {live && (
-        <Button
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="relative z-10 h-7 shrink-0 text-[11px]"
+            title={live.paused ? "Resume live" : "Pause live"}
+            aria-label={live.paused ? "Resume live" : "Pause live"}
+            aria-pressed={live.paused}
+            onClick={togglePause}
+          >
+            {live.paused ? <Play size={13} aria-hidden="true" /> : <Pause size={13} aria-hidden="true" />}
+            {live.paused ? "Resume" : "Pause"}
+          </Button>
+          <Button
           type="button"
           variant="ghost"
           size="sm"
@@ -143,7 +164,8 @@ export function OverlayControls() {
         >
           <Square size={13} aria-hidden="true" />
           Stop
-        </Button>
+          </Button>
+        </>
       )}
     </div>
   );

@@ -57,6 +57,8 @@ export function Overlay() {
   const [stage, setStage] = useState<"ocr" | "translating" | "starting-live" | null>(null);
   const [error, setError] = useState("");
   const [liveActive, setLiveActive] = useState(false);
+  /** User-paused live loop (Rust flag via set_live_paused); chips freeze. */
+  const [paused, setPaused] = useState(false);
   const [latency, setLatency] = useState<number | null>(null);
   const [masked, setMasked] = useState(false);
   /** Select/copy mode: overlay leaves click-through so chips are selectable.
@@ -113,6 +115,7 @@ export function Overlay() {
       // Seeding the rect must not skip the selection stage in live mode.
       liveRef.current = false;
       setLiveActive(false);
+      setPaused(false);
       // A committed rect is also seeded on one-shot: reselecting starts from the
       // previous region so it can be resized instead of redrawn from scratch.
       const seeded = payload.rect
@@ -202,7 +205,7 @@ export function Overlay() {
       if (controlsKeyRef.current === key) return;
       controlsKeyRef.current = key;
       const scale = await win.scaleFactor().catch(() => 1);
-      const w = Math.round((controlsMode === "live" ? 520 : 264) * scale);
+      const w = Math.round((controlsMode === "live" ? 600 : 264) * scale);
       const h = Math.round(40 * scale);
       if (controlsModeRef.current !== controlsMode) {
         controlsModeRef.current = controlsMode;
@@ -262,6 +265,10 @@ export function Overlay() {
       listen<string>("live-error", ({ payload }) => {
         if (liveRef.current) setError(payload);
       }),
+      // Controls pill toggles the Rust pause flag and reports it back here
+      // so the status text/payload stay in sync.
+      listen<boolean>("set-live-paused", ({ payload }) => setPaused(payload)),
+      listen("live-stopped", () => setPaused(false)),
       // The fallback monitor capture includes our own windows. Hide the whole
       // document (Vite's error overlay lives outside #root), not just .overlay.
       listen("capture-mask", () => {
@@ -356,6 +363,7 @@ export function Overlay() {
       await invoke("start_live", { rect: cropFor(rect) });
       liveRef.current = true;
       setLiveActive(true);
+      setPaused(false);
       setChips(null);
       setLatency(null);
       setSession((current) => (current ? { ...current, live: true } : current));
@@ -433,9 +441,11 @@ export function Overlay() {
     : busy
       ? stageLabel || phase || "Working…"
       : liveActive
-        ? livePhase
-          ? `Live · ${livePhase}`
-          : "Live translating"
+        ? paused
+          ? "Paused"
+          : livePhase
+            ? `Live · ${livePhase}`
+            : "Live translating"
         : pendingRect
           ? "Region adjusted"
           : selection && !dragStart
@@ -494,8 +504,9 @@ export function Overlay() {
       meta: toastMeta,
       state: overlayStatus,
       busy: busy || workerBusy,
+      paused,
     }).catch(() => {});
-  }, [liveActive, toastPrimary, toastMeta, overlayStatus, busy, workerBusy]);
+  }, [liveActive, toastPrimary, toastMeta, overlayStatus, busy, workerBusy, paused]);
 
   return (
     <div

@@ -6,6 +6,14 @@ use crate::types::Rect;
 use crate::workers::Workers;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+/// `set_live_paused`: pause/resume the running live loop between frames.
+/// JS `invoke("set_live_paused",{paused})`. No-op effect without a live loop;
+/// `start_live`/`end_overlay` reset it via `LiveState::begin`.
+#[tauri::command]
+pub fn set_live_paused(live_state: State<'_, LiveState>, paused: bool) {
+	live_state.set_paused(paused);
+}
+
 /// `start_live`: start live OCR+translation for `rect`.
 ///
 /// JS `invoke("start_live",{rect})`. `rect` physical px primary-monitor screenshot.

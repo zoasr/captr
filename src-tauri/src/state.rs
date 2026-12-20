@@ -8,7 +8,7 @@ use crate::types::OverlaySession;
 use image::DynamicImage;
 use serde::Serialize;
 use std::sync::{
-	atomic::{AtomicU64, Ordering},
+	atomic::{AtomicBool, AtomicU64, Ordering},
 	Arc, Mutex,
 };
 use tauri::{AppHandle, Emitter};
@@ -24,24 +24,37 @@ pub struct SessionState(pub Mutex<Option<OverlaySession>>);
 #[derive(Default)]
 pub struct ImageState(pub Mutex<Option<DynamicImage>>);
 
-/// Monotonic generation counter for cancelling stale live loops.
+/// Monotonic generation counter for cancelling stale live loops, plus a
+/// pause flag the loop polls between frames.
 ///
 /// `start_selection`, `start_live`, and `end_overlay` call `begin`; a live loop
-/// exits when `is_current(generation)` becomes false.
+/// exits when `is_current(generation)` becomes false. `begin` also clears
+/// pause, so a restarted session never starts silently paused.
 #[derive(Clone, Default)]
-pub struct LiveState(pub Arc<AtomicU64>);
+pub struct LiveState(pub Arc<AtomicU64>, pub Arc<AtomicBool>);
 
 impl LiveState {
 	/// Start a new live generation and cancel any previous live loop.
 	///
 	/// Returns the new generation token. `Ordering::SeqCst`.
 	pub fn begin(&self) -> u64 {
+		self.1.store(false, Ordering::SeqCst);
 		self.0.fetch_add(1, Ordering::SeqCst) + 1
 	}
 
 	/// Return true if `generation` is still the active live generation.
 	pub fn is_current(&self, generation: u64) -> bool {
 		self.0.load(Ordering::SeqCst) == generation
+	}
+
+	/// Return true while the live loop is paused by the user.
+	pub fn is_paused(&self) -> bool {
+		self.1.load(Ordering::SeqCst)
+	}
+
+	/// Pause or resume the live loop (checked between frames).
+	pub fn set_paused(&self, paused: bool) {
+		self.1.store(paused, Ordering::SeqCst);
 	}
 }
 

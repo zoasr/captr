@@ -67,6 +67,12 @@ pub fn run_live_loop(
         if !live.is_current(generation) {
             break;
         }
+        // Paused: sleep before capture so no OCR/translation work happens
+        // and the last chips stay frozen. An in-flight frame completes first.
+        if live.is_paused() {
+            std::thread::sleep(Duration::from_millis(LIVE_INTERVAL_MS));
+            continue;
+        }
         let (crop, crop_rect) = loop {
             if !live.is_current(generation) {
                 return;

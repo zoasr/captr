@@ -46,6 +46,7 @@ pub fn run() {
 			commands::selection::start_selection,
 			commands::selection::get_session,
 			commands::live::start_live,
+			commands::live::set_live_paused,
 			commands::selection::end_overlay,
 			commands::selection::set_overlay_interactive,
 			commands::status::get_status,
