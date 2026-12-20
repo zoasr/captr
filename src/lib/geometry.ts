@@ -8,10 +8,10 @@ export type Geometry = {
 
 export const DEFAULT_DOCK: Dock = "right";
 /** 52px single-row command bar + 6px breathing room. Status drawer unfolds below when active. */
-export const FULL: Shape = { width: 480, height: 58 };
+export const FULL: Shape = { width: 560, height: 58 };
 /** Fixed window size while options are open. The card's height animates in
  *  CSS (grid rows) inside it; sized to cover the tallest provider variant + HUD controls. */
-export const FULL_OPTIONS: Shape = { width: 480, height: 640 };
+export const FULL_OPTIONS: Shape = { width: 560, height: 640 };
 export const PILL: Shape = { width: 320, height: 48 };
 /** Resting dock: a sleek edge-flush status notch parked on any screen edge. */
 export const RAIL_THICKNESS = 22;

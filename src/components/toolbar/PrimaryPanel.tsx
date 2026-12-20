@@ -102,12 +102,18 @@ export function PrimaryPanel({
         <GripIcon />
       </span>
       <span className="status-tick relative z-10 h-4 w-0.5 shrink-0 rounded-full" aria-hidden="true" />
+      {/* min-w floor: with a region active the Resize/Clear buttons join the
+          row; without a floor the selects crush to an empty chevron. */}
       <div className="relative z-10 flex min-w-0 flex-1 items-center gap-1">
-        <LanguageSelect label="Source language" value={source} onChange={onSourceChange} compact stateFor={getSourceState} onOpenChange={onDropdownOpenChange} />
+        <div className="min-w-[80px] flex-1">
+          <LanguageSelect label="Source language" value={source} onChange={onSourceChange} compact stateFor={getSourceState} onOpenChange={onDropdownOpenChange} />
+        </div>
         <span className="shrink-0 text-island-faint">
           <ArrowIcon size={12} />
         </span>
-        <LanguageSelect label="Target language" value={target} onChange={onTargetChange} placeholder="Select…" compact stateFor={getTargetState} onOpenChange={onDropdownOpenChange} />
+        <div className="min-w-[80px] flex-1">
+          <LanguageSelect label="Target language" value={target} onChange={onTargetChange} placeholder="Select…" compact stateFor={getTargetState} onOpenChange={onDropdownOpenChange} />
+        </div>
       </div>
 
       <div ref={modeGroupRef} className="relative z-10 w-fit shrink-0">
@@ -144,16 +150,19 @@ export function PrimaryPanel({
         </ToggleGroup>
       </div>
 
+      {/* Icon-only while a region is active: Resize/Clear join the row then,
+          and the label would push the language selects off the panel. */}
       <SpringButton
         variant={needsLocalInstall ? "install" : "island"}
-        size="default"
-        className="relative z-10 h-7 min-w-[84px] max-w-[116px] shrink-0 px-2.5 text-[11px]"
+        size={hasRegion && !needsLocalInstall ? "icon" : "default"}
+        className={`relative z-10 h-7 shrink-0 px-2.5 text-[11px] ${hasRegion && !needsLocalInstall ? "w-7" : "min-w-[84px] max-w-[116px]"}`}
         onClick={onPrimary}
         disabled={primaryDisabled}
         title={captureLabel}
+        aria-label={captureLabel}
       >
         {installBusy ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" /> : needsLocalInstall ? <DownloadIcon /> : <CropIcon />}
-        <span className="truncate">{captureLabel}</span>
+        {!(hasRegion && !needsLocalInstall) && <span className="truncate">{captureLabel}</span>}
       </SpringButton>
 
       {hasRegion && (
