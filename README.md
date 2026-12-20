@@ -10,7 +10,7 @@ Windows-first, offline-first screen translator: a floating toolbar captures a
 region of your primary monitor, OCR reads it natively, and translations render
 in place on a transparent, click-through overlay.
 
-[![Version](https://img.shields.io/badge/version-0.1.0-blue)](#)
+[![Version](https://img.shields.io/badge/version-0.2.0-blue)](#)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6)](#)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-FFC131)](#)

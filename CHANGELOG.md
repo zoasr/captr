@@ -7,6 +7,46 @@ tags `vMAJOR.MINOR.PATCH[-alpha.N|-beta.N|-rc.N]` (plain tag = stable); use
 full tag version is injected at build time. The `0.1.0` line is frozen legacy
 (its installs report plain `0.1.0`), so the next train starts at `0.2.0`.
 
+## [0.2.0-alpha.1] - 2026-12-20
+
+> **Alpha release.** Expect rough edges - report issues on GitHub.
+
+### Added
+
+- **Overlay select/copy mode:** new overlay-controls pill window with
+  per-chip copy, tabs to switch between source and translation, and
+  pause/resume for the live loop.
+- **Channel-based updates:** alpha/beta/stable/off channels in settings
+  with a prompt-to-install flow, update toast with progress, and tray item.
+- **Toolbar/theme settings:** single-row command bar with sleek dock notch,
+  theme and overlay appearance preferences, and shadcn Slider controls for
+  opacity and text size.
+- **Release tooling:** `scripts/bump-version.ps1` SemVer bump script and
+  `chore(ocr)` WinOCR probe example.
+
+### Changed
+
+- **Overlay:** restyled HUD toast and region frame.
+- **Build:** rust-lld linker and slim dev profile debug info; Cargo config
+  moved to repo root.
+
+### Fixed
+
+- **Toolbar:** language selects no longer crush with a region active.
+- **Icon:** rounded-tile corners are now transparent.
+
+### Downloads
+
+- `Captr_0.2.0_x64-setup.exe` — NSIS installer (Windows x64)
+- `Captr_0.2.0_portable-x64.zip` — portable build (exe + DLLs + models)
+- `SHA256SUMS.txt` — SHA-256 checksums
+
+### Known limitations
+
+- Primary monitor only; no continuous capture yet.
+- Argos translation packages are not bundled — install them online from the
+  toolbar before translating between a language pair.
+
 ## [0.1.0-alpha.1] - 2026-12-16
 
 > **Alpha release.** Previous prerelease was
