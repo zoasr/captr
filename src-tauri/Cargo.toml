@@ -12,6 +12,12 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0
+
 # OCR glue (ppocr-rs/image/imageproc/ndarray) in dev: unoptimized it costs
 # ~5x (measured headless: 8-line selection 3.1s debug vs 0.56s release).
 # ORT inference itself is the prebuilt release DLL either way.
