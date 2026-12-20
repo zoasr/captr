@@ -9,7 +9,7 @@ const buttonVariants = cva(
       variant: {
         island: "island-primary hover:brightness-110",
         install: "island-primary hover:brightness-110",
-        icon: "border-[#3a4658] bg-[#111720] text-island-muted hover:bg-[#1a2331] hover:text-island-ink",
+        icon: "border-[var(--control-border)] bg-[var(--control-bg)] text-island-muted hover:bg-[var(--control-bg-hover)] hover:text-island-ink",
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
