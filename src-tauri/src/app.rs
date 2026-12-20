@@ -47,6 +47,7 @@ pub fn run() {
 			commands::selection::get_session,
 			commands::live::start_live,
 			commands::selection::end_overlay,
+			commands::selection::set_overlay_interactive,
 			commands::status::get_status,
 			commands::status::left_button_down,
 			commands::prepare::prepare,
@@ -123,6 +124,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 	}
 	window::install_tray(app)?;
 	window::hide_on_close(app);
+	window::keep_controls_above_overlay(app.handle());
 	// Silent update check (release builds only): download + install + restart
 	// when a newer signed release exists. Failures (offline, no release yet)
 	// are logged and otherwise ignored.

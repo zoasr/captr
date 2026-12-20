@@ -79,10 +79,12 @@ pub fn run_live_loop(
             }
             // KDE may not enumerate X11 windows. Fall back to a monitor screenshot,
             // masking the overlay's DOM instead of hiding its window: no disappearance.
-            let _ = app.emit_to("overlay", "capture-mask", ());
+            // Broadcast (not overlay-only): the overlay-controls window must
+            // mask itself too or it would be captured in the fallback frame.
+            let _ = app.emit("capture-mask", ());
             std::thread::sleep(Duration::from_millis(40));
             let result = crate::capture::capture_monitor_region(rect);
-            let _ = app.emit_to("overlay", "capture-unmask", ());
+            let _ = app.emit("capture-unmask", ());
             match result {
                 Ok(captured) => break captured,
                 Err(error) => {

@@ -18,6 +18,38 @@ pub fn reassert_always_on_top(window: &WebviewWindow) {
 	let _ = window.set_always_on_top(true);
 }
 
+/// Move `window` to the top of the topmost band without activating it.
+///
+/// `set_always_on_top(true)` alone is a no-op when the flag is already set
+/// (tao skips the `SetWindowPos`), so an already-topmost window keeps its
+/// z-order. Toggling false→true forces re-insertion at the top.
+pub fn raise_above(window: &WebviewWindow) {
+	let _ = window.set_always_on_top(false);
+	let _ = window.set_always_on_top(true);
+}
+
+/// Keep the clickable controls pill above the fullscreen overlay.
+///
+/// Entering select mode focuses the overlay (`set_overlay_interactive`),
+/// which raises that transparent fullscreen window above `overlay-controls`
+/// in the topmost band — its buttons stay visible but clicks land on the
+/// overlay, leaving Esc (handled by the focused overlay) as the only exit.
+/// Raising the pill on every overlay focus restores hit testing without
+/// stealing focus back. `set_overlay_interactive` also raises directly for
+/// the already-focused case, where no focus event fires.
+pub fn keep_controls_above_overlay(app: &tauri::AppHandle) {
+	let handle = app.clone();
+	if let Some(overlay) = app.get_webview_window("overlay") {
+		overlay.on_window_event(move |event| {
+			if matches!(event, WindowEvent::Focused(true)) {
+				if let Some(controls) = handle.get_webview_window("overlay-controls") {
+					raise_above(&controls);
+				}
+			}
+		});
+	}
+}
+
 /// Platform-neutral click-through wrappers.
 ///
 /// Windows/macOS need no extra work: tao's `set_ignore_cursor_events` handles

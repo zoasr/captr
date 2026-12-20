@@ -6,7 +6,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { emit, emitTo, listen } from "@tauri-apps/api/event";
+import { PhysicalPosition, PhysicalSize, Window } from "@tauri-apps/api/window";
 import { useWorkerStatus } from "../../hooks/useWorkerStatus";
 import { useBusyElapsed } from "../../hooks/useBusyElapsed";
 import { useThemeSync } from "../../hooks/useThemeSync";
@@ -58,6 +59,12 @@ export function Overlay() {
   const [liveActive, setLiveActive] = useState(false);
   const [latency, setLatency] = useState<number | null>(null);
   const [masked, setMasked] = useState(false);
+  /** Select/copy mode: overlay leaves click-through so chips are selectable.
+   *  Entered only via the overlay-controls pill (its own window — the
+   *  click-through overlay can't host buttons itself); Esc/Done restores
+   *  click-through immediately. */
+  const [selectMode, setSelectModeState] = useState(false);
+  const lastTextRef = useRef("");
   const [theme, setTheme] = useState<ThemePref>(DEFAULT_THEME);
   const [overlayBackdrop, setOverlayBackdrop] = useState(DEFAULT_OVERLAY_BACKDROP);
   useThemeSync(theme);
@@ -100,6 +107,8 @@ export function Overlay() {
       setStage(null);
       setError("");
       setLatency(null);
+      setSelectModeState(false);
+      void emit("select-mode-changed", false).catch(() => {});
       // Every overlay-start is a fresh picking phase; live is engaged by beginLive.
       // Seeding the rect must not skip the selection stage in live mode.
       liveRef.current = false;
@@ -128,6 +137,99 @@ export function Overlay() {
     return () => dispose();
   }, []);
 
+  /** Single source of truth for select mode: flips native click-through via
+   *  Rust and reports back so the toolbar toggle stays in sync. */
+  function setOverlaySelectMode(enabled: boolean) {
+    setSelectModeState(enabled);
+    void invoke("set_overlay_interactive", { interactive: enabled }).catch(() => {});
+    void emit("select-mode-changed", enabled).catch(() => {});
+  }
+
+  // Controls-pill toggle (the overlay itself is click-through, so it can't
+  // host the entry button) + publish joined chip text for its Copy-all.
+  useEffect(() => {
+    let dispose = () => {};
+    listen<boolean>("set-select-mode", ({ payload }) => {
+      if (payload && !chipsRef.current) return;
+      setOverlaySelectMode(payload);
+    }).then((fn) => {
+      dispose = fn;
+    });
+    return () => dispose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handler reads refs/state via closure reset below
+  }, []);
+
+  const chipsRef = useRef(chips);
+  chipsRef.current = chips;
+
+  useEffect(() => {
+    const text = chips ? chips.map((chip) => chip.text).join("\n") : "";
+    if (text !== lastTextRef.current) {
+      lastTextRef.current = text;
+      void emit("translation-text", text).catch(() => {});
+    }
+    if (!chips && selectMode) {
+      setSelectModeState(false);
+      void emit("select-mode-changed", false).catch(() => {});
+    }
+  }, [chips, selectMode]);
+
+  // Controls pill: top-center status+Stop bar while live (the overlay toast
+  // window is click-through, so buttons must live in this separate window);
+  // under the region with Select/Copy for one-shot. Reposition only when the
+  // mode/region/session changes — live chips churn every frame, so key on
+  // those, not on `chips` identity.
+  const controlsWinRef = useRef<Window | null>(null);
+  const controlsKeyRef = useRef("");
+  const controlsModeRef = useRef("");
+  const controlsMode = liveActive ? "live" : chips ? "chips" : null;
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      controlsWinRef.current ??= await Window.getByLabel("overlay-controls").catch(() => null);
+      const win = controlsWinRef.current;
+      if (!win || cancelled) return;
+      if (!session || !controlsMode || (controlsMode === "chips" && !selection)) {
+        controlsKeyRef.current = "";
+        await win.hide().catch(() => {});
+        return;
+      }
+      const { capture } = session;
+      const key =
+        controlsMode === "live"
+          ? `live:${capture.monitorX},${capture.monitorY},${capture.width}`
+          : `chips:${capture.monitorX},${capture.monitorY},${capture.width},${capture.height},${selection!.x},${selection!.y},${selection!.width},${selection!.height}`;
+      if (controlsKeyRef.current === key) return;
+      controlsKeyRef.current = key;
+      const scale = await win.scaleFactor().catch(() => 1);
+      const w = Math.round((controlsMode === "live" ? 520 : 264) * scale);
+      const h = Math.round(40 * scale);
+      if (controlsModeRef.current !== controlsMode) {
+        controlsModeRef.current = controlsMode;
+        await win.setSize(new PhysicalSize(w, h)).catch(() => {});
+      }
+      let x: number;
+      let y: number;
+      if (controlsMode === "live") {
+        x = capture.monitorX + Math.round((capture.width - w) / 2);
+        y = capture.monitorY + Math.round(12 * scale);
+      } else {
+        const cx = capture.monitorX + (selection!.x + selection!.width / 2) * capture.width;
+        const below = selection!.y + selection!.height > 0.88;
+        const rawY = below
+          ? capture.monitorY + selection!.y * capture.height - h - 10
+          : capture.monitorY + (selection!.y + selection!.height) * capture.height + 10;
+        x = Math.max(capture.monitorX + 8, Math.min(capture.monitorX + capture.width - w - 8, Math.round(cx - w / 2)));
+        y = Math.max(capture.monitorY + 8, Math.min(capture.monitorY + capture.height - h - 8, Math.round(rawY)));
+      }
+      await win.setPosition(new PhysicalPosition(x, y)).catch(() => {});
+      if (!cancelled) await win.show().catch(() => {});
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [session, chips, selection, liveActive, controlsMode]);
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (pendingRect) {
@@ -135,12 +237,18 @@ export function Overlay() {
         else if (event.key === "Escape") cancelAdjust();
         return;
       }
+      // First Esc only exits select mode (back to click-through); the next
+      // Esc ends the overlay as before.
+      if (event.key === "Escape" && selectMode) {
+        setOverlaySelectMode(false);
+        return;
+      }
       if (event.key === "Escape") void invoke("end_overlay", { hide: true });
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- confirm/cancel read the same closure state listed here
-  }, [pendingRect, selection, adjustBase, session, busy]);
+  }, [pendingRect, selection, adjustBase, session, busy, selectMode]);
 
   useEffect(() => {
     let unlisteners: (() => void)[] = [];
@@ -345,13 +453,15 @@ export function Overlay() {
       : "";
   const toastHint = error
     ? undefined
-    : liveActive
-      ? "Toolbar to stop"
-      : pendingRect
-        ? "Enter to confirm · Esc to revert"
-        : selection && !dragStart
-          ? "Drag to move or resize"
-          : "Esc to cancel";
+    : busy
+      ? "Esc to stop"
+      : liveActive
+        ? "Toolbar to stop"
+        : pendingRect
+          ? "Enter to confirm · Esc to revert"
+          : selection && !dragStart
+            ? "Drag to move or resize"
+            : "Esc to cancel";
   const overlayStatus = error
     ? "error"
     : busy
@@ -375,9 +485,21 @@ export function Overlay() {
               ? "Live"
               : "Translated";
 
+  // Live status text rides to the clickable controls pill (top-center);
+  // the click-through toast is suppressed while live to avoid a duplicate.
+  useEffect(() => {
+    if (!liveActive) return;
+    void emitTo("overlay-controls", "live-status", {
+      text: toastPrimary,
+      meta: toastMeta,
+      state: overlayStatus,
+      busy: busy || workerBusy,
+    }).catch(() => {});
+  }, [liveActive, toastPrimary, toastMeta, overlayStatus, busy, workerBusy]);
+
   return (
     <div
-      className="overlay"
+      className={`overlay${selectMode ? " select-mode" : ""}`}
       lang={session?.targetLanguage || undefined}
       data-status={overlayStatus}
       style={{ visibility: masked ? "hidden" : "visible" }}
@@ -421,6 +543,7 @@ export function Overlay() {
           targetLanguage={session.targetLanguage}
           latency={latency}
           statusLabel={statusLabel}
+          selectable={selectMode}
         />
       )}
 
@@ -435,10 +558,11 @@ export function Overlay() {
           targetLanguage={session.targetLanguage}
           latency={latency}
           statusLabel={statusLabel}
+          selectable={selectMode}
         />
       )}
 
-      {(busy || error || !chips || liveActive) && (
+      {!liveActive && (busy || error || !chips) && (
         <OverlayToast
           text={toastPrimary}
           meta={toastMeta}

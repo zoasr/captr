@@ -2,7 +2,7 @@
 
 use crate::capture::capture_primary_monitor;
 use crate::state::{ImageState, LiveState, SessionState};
-use crate::window::{reassert_always_on_top, restore_input};
+use crate::window::{apply_click_through, raise_above, reassert_always_on_top, restore_input};
 use crate::types::{OverlaySession, Rect, TranslationConfig};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State};
 
@@ -34,6 +34,9 @@ pub fn start_selection(
         .get_webview_window("overlay")
         .ok_or("Overlay window is missing")?;
     let _ = overlay.hide();
+    if let Some(controls) = app.get_webview_window("overlay-controls") {
+        let _ = controls.hide();
+    }
     if let Some(toolbar) = app.get_webview_window("main") {
         let _ = toolbar.hide();
     }
@@ -74,6 +77,38 @@ pub fn start_selection(
     });
     app.emit_to("overlay", "overlay-start", session)
         .map_err(|e| e.to_string())
+}
+
+/// `set_overlay_interactive`: explicit select/copy mode. Interactive drops
+/// click-through and focuses the overlay so chips can be selected/copied;
+/// non-interactive restores click-through. JS `invoke("set_overlay_interactive",{interactive})`.
+#[tauri::command]
+pub fn set_overlay_interactive(app: AppHandle, interactive: bool) -> Result<(), String> {
+    let overlay = app
+        .get_webview_window("overlay")
+        .ok_or("Overlay window is missing")?;
+    overlay
+        .set_ignore_cursor_events(!interactive)
+        .map_err(|e| e.to_string())?;
+    if interactive {
+        overlay.set_focus().map_err(|e| e.to_string())?;
+        // Focusing the fullscreen overlay raises it above the controls pill
+        // (Done/Stop unclickable); put the pill back on top. Also covered by
+        // the overlay-focus handler in `window::keep_controls_above_overlay`.
+        if let Some(controls) = app.get_webview_window("overlay-controls") {
+            raise_above(&controls);
+        }
+        let selection_overlay = overlay.clone();
+        let _ = app.run_on_main_thread(move || {
+            restore_input(&selection_overlay);
+        });
+    } else {
+        let click_overlay = overlay.clone();
+        let _ = app.run_on_main_thread(move || {
+            apply_click_through(&click_overlay);
+        });
+    }
+    Ok(())
 }
 
 /// `get_session`: clone active `OverlaySession`, `None` if none/lock poisoned.
@@ -118,6 +153,9 @@ pub fn end_overlay(
             .map_err(|e| e.to_string())?;
         if hide {
             overlay.hide().map_err(|e| e.to_string())?;
+            if let Some(controls) = app.get_webview_window("overlay-controls") {
+                let _ = controls.hide();
+            }
         }
     }
     if let Some(toolbar) = app.get_webview_window("main") {

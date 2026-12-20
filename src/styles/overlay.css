@@ -150,6 +150,39 @@
   z-index: 1;
 }
 
+/* Select/copy mode (toolbar toggle; native click-through is off only then):
+   chips alone receive events and text is selectable — the rest of the
+   full-screen window still has pointer-events:none in CSS. */
+.overlay.select-mode .translation-chip {
+  pointer-events: auto;
+  user-select: text;
+  cursor: text;
+}
+.chip-copy {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  border: 1px solid var(--block-edge-strong);
+  background: var(--block-fill-solid);
+  color: var(--block-ink);
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0.75;
+}
+.chip-copy:hover,
+.chip-copy:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
 .gloss-status {
   display: inline-flex;
   align-items: center;

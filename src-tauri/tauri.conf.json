@@ -45,6 +45,22 @@
         "resizable": false
       },
       {
+        "label": "overlay-controls",
+        "url": "/?window=overlay-controls",
+        "title": "Overlay controls",
+        "width": 264,
+        "height": 40,
+        "x": 0,
+        "y": 0,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false
+      },
+      {
         "label": "main",
         "title": "Captr",
         "width": 480,

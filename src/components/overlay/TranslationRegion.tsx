@@ -1,5 +1,7 @@
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Check, Copy } from "lucide-react";
 import { BlockSurface } from "@/components/ui/BlockSurface";
+import { copyText } from "../../lib/clipboard";
 import { percentStyle, type Chip } from "../../lib/overlay";
 import type { Rect } from "../../types";
 
@@ -13,6 +15,8 @@ type Props = {
   targetLanguage: string;
   latency: number | null;
   statusLabel: string;
+  /** Select/copy mode: chips take pointer events and show a per-chip copy button. */
+  selectable?: boolean;
 };
 
 /** Sileo cards positioned on their source boxes, with a dashed line back to the line. */
@@ -26,7 +30,9 @@ export function TranslationRegion({
   targetLanguage,
   latency,
   statusLabel,
+  selectable,
 }: Props) {
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const chipRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -106,6 +112,23 @@ export function TranslationRegion({
               {sourceLanguage} → {targetLanguage}
             </span>*/}
             <span className="gloss-text">{chip.text}</span>
+            {selectable && (
+              <button
+                type="button"
+                className="chip-copy"
+                aria-label={copiedIndex === index ? "Copied" : "Copy this block"}
+                title={copiedIndex === index ? "Copied" : "Copy this block"}
+                onClick={() => {
+                  void copyText(chip.text).then((ok) => {
+                    if (!ok) return;
+                    setCopiedIndex(index);
+                    window.setTimeout(() => setCopiedIndex(null), 1500);
+                  });
+                }}
+              >
+                {copiedIndex === index ? <Check size={11} aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
+              </button>
+            )}
             {/*<span className="gloss-meta">
               {live && latency !== null
                 ? `${(latency / 1000).toFixed(2)}s`
