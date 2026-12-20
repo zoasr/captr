@@ -1,9 +1,10 @@
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { ExternalLink, LoaderCircle } from "lucide-react";
 import { DEFAULT_TRANSLATION_CONFIG } from "@/constants";
 import { panelMotionClass, panelOpenClass, usePresence } from "@/lib/motion";
-import type { InstalledPackage, OcrEnginePref, ThemePref, TranslationConfig } from "@/types";
+import type { InstalledPackage, OcrEnginePref, ThemePref, TranslationConfig, UpdateChannel } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BlockSurface } from "@/components/ui/BlockSurface";
@@ -95,6 +96,14 @@ const OCR_ENGINES = [
   { value: "builtin", label: "Built-in OCR", hint: "ppocr models · best accuracy on small/code text" },
 ] as const;
 
+/** Update release channels (`off` disables checks). */
+const UPDATE_CHANNELS = [
+  { value: "alpha", label: "Alpha", hint: "Prereleases first" },
+  { value: "beta", label: "Beta", hint: "Beta + release candidates" },
+  { value: "stable", label: "Stable", hint: "Stable releases only" },
+  { value: "off", label: "Off", hint: "Never check for updates" },
+] as const;
+
 const PROVIDER_ENDPOINTS: Partial<Record<TranslationConfig["provider"], string>> = {
   openai: DEFAULT_TRANSLATION_CONFIG.endpoint,
   libretranslate: "https://libretranslate.com",
@@ -141,6 +150,10 @@ type Props = {
   onOverlayFontScaleChange: (value: number) => void;
   overlayBackdrop: boolean;
   onOverlayBackdropChange: (value: boolean) => void;
+  updateChannel: UpdateChannel;
+  onUpdateChannelChange: (channel: UpdateChannel) => void;
+  onCheckForUpdates: () => void;
+  updateChecking: boolean;
 };
 
 export function OptionsPanel({
@@ -171,10 +184,18 @@ export function OptionsPanel({
   onOverlayFontScaleChange,
   overlayBackdrop,
   onOverlayBackdropChange,
+  updateChannel,
+  onUpdateChannelChange,
+  onCheckForUpdates,
+  updateChecking,
 }: Props) {
   const { mounted, entered } = usePresence(open);
   const [recording, setRecording] = useState(false);
   const [shortcutError, setShortcutError] = useState("");
+  const [appVersion, setAppVersion] = useState("");
+  useEffect(() => {
+    getVersion().then(setAppVersion).catch(() => {});
+  }, []);
 
   async function applyShortcut(next: string) {
     setShortcutError("");
@@ -633,6 +654,64 @@ export function OptionsPanel({
               {overlayBackdrop ? "On · subtle dim" : "Off"}
             </button>
           </div>
+
+          <div className="flex items-center gap-2">
+            <span className="w-[92px] shrink-0 text-[10px] text-island-faint">Updates</span>
+            <Select
+              items={UPDATE_CHANNELS}
+              value={updateChannel}
+              onOpenChange={onDropdownOpenChange}
+              onValueChange={(channel) => {
+                if (channel) onUpdateChannelChange(channel as UpdateChannel);
+              }}
+            >
+              <SelectTrigger
+                aria-label="Update channel"
+                size="sm"
+                className="h-7 min-w-0 flex-1 rounded-[8px] border-[var(--select-trigger-edge)] bg-[var(--select-trigger-fill)] px-2 text-[11px] text-island-ink focus-visible:border-brand/60 focus-visible:ring-2 focus-visible:ring-brand/25 dark:bg-[var(--select-trigger-fill)]"
+              >
+                <SelectValue>
+                  {(value: string | null) => {
+                    const channel = UPDATE_CHANNELS.find((c) => c.value === value);
+                    return <span className="min-w-0 flex-1 truncate text-left">{channel?.label}</span>;
+                  }}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent
+                align="start"
+                alignItemWithTrigger={false}
+                className="w-max min-w-56 max-w-[calc(100vw-16px)] border border-white/10 bg-[var(--select-popup-fill)] text-island-ink [&_[data-slot=select-item]]:text-[11px]"
+              >
+                {UPDATE_CHANNELS.map((channel) => (
+                  <SelectItem key={channel.value} value={channel.value} className="py-1.5 pr-10">
+                    <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                      <span className="truncate">{channel.label}</span>
+                      <span className="truncate text-[9px] font-normal text-island-faint">{channel.hint}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              variant="island"
+              size="sm"
+              className="h-7 shrink-0 px-2 text-[10px]"
+              disabled={updateChannel === "off" || updateChecking}
+              onClick={onCheckForUpdates}
+            >
+              {updateChecking ? (
+                <>
+                  <LoaderCircle className="size-3 animate-spin" aria-hidden="true" /> Checking…
+                </>
+              ) : (
+                "Check now"
+              )}
+            </Button>
+          </div>
+          <p className="pl-[100px] text-[9px] text-island-faint">
+            {appVersion ? `Current version ${appVersion}. ` : ""}
+            {UPDATE_CHANNELS.find((c) => c.value === updateChannel)?.hint}.
+          </p>
         </div>
       </div>
       </div>

@@ -54,6 +54,24 @@ export type OcrEnginePref = "auto" | "windows" | "builtin";
 
 export type ThemePref = "system" | "dark" | "light";
 
+/** Update release channel (`off` disables checks entirely). */
+export type UpdateChannel = "alpha" | "beta" | "stable" | "off";
+
+/** A checked update (`update-available` event / `check_for_update` result). */
+export type UpdateInfo = {
+  version: string;
+  notes: string;
+  channel: string;
+};
+
+/** `update-progress` event payload while an update downloads.
+ *  `percent`/`totalBytes` are null when the server sends no Content-Length. */
+export type UpdateProgress = {
+  downloadedBytes: number;
+  totalBytes: number | null;
+  percent: number | null;
+};
+
 export type AppSettings = {
   sourceLanguage: string;
   targetLanguage: string;
@@ -73,6 +91,8 @@ export type AppSettings = {
   overlayFontScale: number;
   /** Whether to draw a subtle scrim behind the live translation region. */
   overlayBackdrop: boolean;
+  /** Update release channel. */
+  updateChannel: UpdateChannel;
 };
 
 export type OverlaySession = {

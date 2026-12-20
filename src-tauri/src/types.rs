@@ -91,6 +91,9 @@ pub struct AppSettings {
 	/// Subtle scrim behind live translation regions for readability.
 	#[serde(default)]
 	pub overlay_backdrop: bool,
+	/// Update release channel: `alpha`, `beta`, `stable`, or `off`.
+	#[serde(default = "default_update_channel")]
+	pub update_channel: String,
 }
 
 /// `"auto"` OCR engine preference (see `AppSettings::ocr_engine`).
@@ -104,6 +107,11 @@ pub fn default_theme() -> String {
 
 pub fn default_overlay_opacity() -> f32 {
 	0.85
+}
+
+/// Default update channel: `alpha` while only prereleases are published.
+pub fn default_update_channel() -> String {
+	"alpha".to_owned()
 }
 
 pub fn default_overlay_font_scale() -> f32 {
@@ -125,6 +133,7 @@ impl Default for AppSettings {
 			overlay_opacity: default_overlay_opacity(),
 			overlay_font_scale: default_overlay_font_scale(),
 			overlay_backdrop: false,
+			update_channel: default_update_channel(),
 		}
 	}
 }
@@ -149,6 +158,26 @@ pub struct InstallProgress {
 	pub stage: String,
 	pub source_language: String,
 	pub target_language: String,
+	pub downloaded_bytes: u64,
+	pub total_bytes: Option<u64>,
+	pub percent: Option<u8>,
+}
+
+/// A checked update, returned by `check_for_update` and emitted as
+/// `update-available`. `notes` is the release body from the manifest.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+	pub version: String,
+	pub notes: String,
+	pub channel: String,
+}
+
+/// Download progress for `install_pending_update`, emitted as `update-progress`.
+/// `total_bytes`/`percent` are `None` when the server sends no Content-Length.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProgress {
 	pub downloaded_bytes: u64,
 	pub total_bytes: Option<u64>,
 	pub percent: Option<u8>,

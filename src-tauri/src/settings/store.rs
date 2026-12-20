@@ -69,6 +69,9 @@ pub struct StoredSettings {
 	/// Subtle scrim behind live translation regions.
 	#[serde(default)]
 	pub overlay_backdrop: Option<bool>,
+	/// Update channel (`alpha|beta|stable|off`); `None` on older files means `alpha`.
+	#[serde(default)]
+	pub update_channel: Option<String>,
 }
 
 impl Default for StoredSettings {
@@ -91,6 +94,7 @@ impl Default for StoredSettings {
 			overlay_opacity: Some(crate::types::default_overlay_opacity()),
 			overlay_font_scale: Some(crate::types::default_overlay_font_scale()),
 			overlay_backdrop: Some(false),
+			update_channel: Some(crate::types::default_update_channel()),
 		}
 	}
 }
@@ -119,6 +123,7 @@ impl From<&AppSettings> for StoredSettings {
 			overlay_opacity: Some(settings.overlay_opacity),
 			overlay_font_scale: Some(settings.overlay_font_scale),
 			overlay_backdrop: Some(settings.overlay_backdrop),
+			update_channel: Some(settings.update_channel.clone()),
 		}
 	}
 }

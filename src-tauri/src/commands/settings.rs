@@ -66,6 +66,11 @@ pub fn load_settings(app: AppHandle) -> Result<AppSettings, String> {
 			.map(|v| v.clamp(0.85, 1.4))
 			.unwrap_or_else(crate::types::default_overlay_font_scale),
 		overlay_backdrop: stored.overlay_backdrop.unwrap_or(false),
+		// Unknown/missing values mean the default channel (`alpha`).
+		update_channel: stored
+			.update_channel
+			.filter(|c| matches!(c.as_str(), "alpha" | "beta" | "stable" | "off"))
+			.unwrap_or_else(crate::types::default_update_channel),
 		translation_config: TranslationConfig {
 			api_key: load_api_key(&provider),
 			provider,

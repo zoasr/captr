@@ -8,6 +8,7 @@ import {
   DEFAULT_SHORTCUT,
   DEFAULT_THEME,
   DEFAULT_TRANSLATION_CONFIG,
+  DEFAULT_UPDATE_CHANNEL,
 } from "../../constants";
 import { useWorkerStatus } from "../../hooks/useWorkerStatus";
 import { useBusyElapsed } from "../../hooks/useBusyElapsed";
@@ -15,7 +16,7 @@ import { useThemeSync } from "../../hooks/useThemeSync";
 import { deriveActivity } from "../../lib/activity";
 import type { LanguageOptionState } from "@/components/ui/LanguageSelect";
 import { PILL, type Dock } from "../../lib/geometry";
-import type { AppSettings, InstallProgress, InstalledPackage, LiveUpdate, OcrEnginePref, OverlaySession, Rect, ThemePref, TranslationConfig } from "../../types";
+import type { AppSettings, InstallProgress, InstalledPackage, LiveUpdate, OcrEnginePref, OverlaySession, Rect, ThemePref, TranslationConfig, UpdateChannel, UpdateInfo, UpdateProgress } from "../../types";
 
 const PROVIDER_LABELS: Record<TranslationConfig["provider"], string> = {
   local: "Local Argos",
@@ -64,6 +65,11 @@ export function Toolbar() {
   const [overlayOpacity, setOverlayOpacity] = useState(DEFAULT_OVERLAY_OPACITY);
   const [overlayFontScale, setOverlayFontScale] = useState(DEFAULT_OVERLAY_FONT_SCALE);
   const [overlayBackdrop, setOverlayBackdrop] = useState(DEFAULT_OVERLAY_BACKDROP);
+  const [updateChannel, setUpdateChannel] = useState<UpdateChannel>(DEFAULT_UPDATE_CHANNEL);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
+  const [updateInstalled, setUpdateInstalled] = useState(false);
+  const [updateBusy, setUpdateBusy] = useState<"idle" | "checking" | "installing">("idle");
   useThemeSync(theme);
   /** Latest live frame stats (status-bar detail line while live). */
   const [liveLatencyMs, setLiveLatencyMs] = useState<number | null>(null);
@@ -73,6 +79,8 @@ export function Toolbar() {
   // Latest capture handler for the once-registered global-shortcut listener;
   // reassigned every render below so it never reads stale React state.
   const captureRef = useRef(() => {});
+  // Same stale-closure guard for the tray "Check for updates" event.
+  const trayUpdateRef = useRef(() => {});
 
   const needsLocalInstall =
     packagesLoaded &&
@@ -172,6 +180,11 @@ export function Toolbar() {
         setOverlayOpacity(typeof saved.overlayOpacity === "number" ? saved.overlayOpacity : DEFAULT_OVERLAY_OPACITY);
         setOverlayFontScale(typeof saved.overlayFontScale === "number" ? saved.overlayFontScale : DEFAULT_OVERLAY_FONT_SCALE);
         setOverlayBackdrop(Boolean(saved.overlayBackdrop));
+        setUpdateChannel(
+          saved.updateChannel === "beta" || saved.updateChannel === "stable" || saved.updateChannel === "off"
+            ? saved.updateChannel
+            : DEFAULT_UPDATE_CHANNEL,
+        );
       })
       .catch(() => {})
       .finally(() => {
@@ -198,6 +211,7 @@ export function Toolbar() {
         overlayOpacity,
         overlayFontScale,
         overlayBackdrop,
+        updateChannel,
       };
       void invoke("save_settings", { settings }).catch((e) => setError(String(e)));
       void emitTo("overlay", "settings-changed", settings).catch(() => {});
@@ -216,6 +230,7 @@ export function Toolbar() {
     overlayOpacity,
     overlayFontScale,
     overlayBackdrop,
+    updateChannel,
     settingsLoaded,
   ]);
 
@@ -283,6 +298,17 @@ export function Toolbar() {
       }),
       listen<string>("live-error", ({ payload }) => setError(payload)),
       listen<InstallProgress>("install-progress", ({ payload }) => setInstallProgress(payload)),
+      listen<UpdateInfo>("update-available", ({ payload }) => {
+        setUpdateInfo(payload);
+        setUpdateInstalled(false);
+      }),
+      listen<UpdateProgress>("update-progress", ({ payload }) => setUpdateProgress(payload)),
+      listen("update-installed", () => {
+        setUpdateInstalled(true);
+        setUpdateProgress(null);
+        setUpdateBusy("idle");
+      }),
+      listen("tray-check-updates", () => trayUpdateRef.current()),
       // Global shortcut press (Rust emits this): route through the ref so the
       // handler always sees current language/ready/busy state.
       listen("capture-shortcut", () => captureRef.current()),
@@ -330,9 +356,10 @@ export function Toolbar() {
   }, [source, target, translationConfig, ocrEngine]);
 
   // Reserve window space below the panel for the separate toast stack.
+  const updateVisible = Boolean(updateInfo || updateInstalled || updateProgress);
   useEffect(() => {
-    setToastCount((error ? 1 : 0) + (notice ? 1 : 0) + (installProgress ? 1 : 0));
-  }, [error, notice, installProgress, setToastCount]);
+    setToastCount((error ? 1 : 0) + (notice ? 1 : 0) + (installProgress ? 1 : 0) + (updateVisible ? 1 : 0));
+  }, [error, notice, installProgress, updateVisible, setToastCount]);
 
   async function selectArea(initialRect?: Rect | null) {
     setBusy(true);
@@ -400,6 +427,55 @@ export function Toolbar() {
     setOcrPackBusy(false);
   }
 
+  async function checkForUpdate(channel: UpdateChannel = updateChannel) {
+    if (updateBusy !== "idle") return;
+    if (channel === "off") {
+      setNotice("Update checks are off for this channel.");
+      return;
+    }
+    setUpdateBusy("checking");
+    setError("");
+    setNotice("");
+    try {
+      const info = await invoke<UpdateInfo | null>("check_for_update", { channel });
+      if (info) {
+        setUpdateInfo(info);
+        setUpdateInstalled(false);
+      } else {
+        setNotice(`You're up to date on the ${channel} channel.`);
+      }
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setUpdateBusy("idle");
+    }
+  }
+
+  function changeUpdateChannel(next: UpdateChannel) {
+    setUpdateChannel(next);
+    setUpdateInfo(null);
+    setUpdateInstalled(false);
+    setUpdateProgress(null);
+    if (next !== "off") void checkForUpdate(next);
+  }
+
+  async function installUpdate() {
+    if (updateBusy !== "idle" || !updateInfo) return;
+    setUpdateBusy("installing");
+    setUpdateProgress({ downloadedBytes: 0, totalBytes: null, percent: null });
+    setError("");
+    try {
+      await invoke("install_pending_update");
+      setUpdateInstalled(true);
+      setUpdateProgress(null);
+    } catch (e) {
+      setError(String(e));
+      setUpdateProgress(null);
+    } finally {
+      setUpdateBusy("idle");
+    }
+  }
+
   async function updateShortcut(next: string) {
     const normalized = await invoke<string>("set_capture_shortcut", { shortcut: next });
     setShortcut(normalized);
@@ -449,6 +525,10 @@ export function Toolbar() {
   captureRef.current = () => {
     if (busy || installBusy || !ready || needsLocalInstall) return;
     void selectArea();
+  };
+  trayUpdateRef.current = () => {
+    if (!optionsOpen) toggleOptions();
+    void checkForUpdate();
   };
 
   // Language availability in the current context: with a local provider a
@@ -545,6 +625,10 @@ export function Toolbar() {
           onOverlayFontScaleChange={setOverlayFontScale}
           overlayBackdrop={overlayBackdrop}
           onOverlayBackdropChange={setOverlayBackdrop}
+          updateChannel={updateChannel}
+          onUpdateChannelChange={changeUpdateChannel}
+          onCheckForUpdates={() => void checkForUpdate()}
+          updateChecking={updateBusy === "checking"}
         />
         <StatusPanel
           open={statusDrawerOpen}
@@ -562,6 +646,16 @@ export function Toolbar() {
           error={error}
           notice={notice}
           progress={installProgress}
+          updateInfo={updateInfo}
+          updateProgress={updateProgress}
+          updateInstalled={updateInstalled}
+          onInstallUpdate={() => void installUpdate()}
+          onRestartApp={() => void invoke("restart_app")}
+          onDismissUpdate={() => {
+            setUpdateInfo(null);
+            setUpdateInstalled(false);
+            setUpdateProgress(null);
+          }}
           onDismissError={() => setError("")}
           onDismissNotice={() => setNotice("")}
         />
@@ -595,6 +689,16 @@ export function Toolbar() {
           error={error}
           notice={notice}
           progress={installProgress}
+          updateInfo={updateInfo}
+          updateProgress={updateProgress}
+          updateInstalled={updateInstalled}
+          onInstallUpdate={() => void installUpdate()}
+          onRestartApp={() => void invoke("restart_app")}
+          onDismissUpdate={() => {
+            setUpdateInfo(null);
+            setUpdateInstalled(false);
+            setUpdateProgress(null);
+          }}
           onDismissError={() => setError("")}
           onDismissNotice={() => setNotice("")}
         />

@@ -101,24 +101,34 @@ pub fn restore_input(overlay: &WebviewWindow) {
 	let _ = overlay;
 }
 
-/// Install system tray `Captr`, `Open Captr` + `Quit`.
+fn show_main(app: &tauri::AppHandle) {
+	if let Some(window) = app.get_webview_window("main") {
+		let _ = window.show();
+		reassert_always_on_top(&window);
+		let _ = window.set_focus();
+	}
+}
+
+/// Install system tray `Captr`, `Open Captr` + `Check for updates…` + `Quit`.
 ///
-/// `show` → `main` show+focus. `quit` → `try_state::<Workers>().shutdown()` + `app.exit(0)`.
+/// `show` → `main` show+focus. `check_updates` → show `main` + emit
+/// `tray-check-updates`; the toolbar opens Options and runs the check there.
+/// `quit` → `try_state::<Workers>().shutdown()` + `app.exit(0)`.
 pub fn install_tray(app: &tauri::App) -> tauri::Result<()> {
 	let show = MenuItem::with_id(app, "show", "Open Captr", true, None::<&str>)?;
+	let check_updates = MenuItem::with_id(app, "check_updates", "Check for updates…", true, None::<&str>)?;
 	let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-	let menu = Menu::with_items(app, &[&show, &quit])?;
+	let menu = Menu::with_items(app, &[&show, &check_updates, &quit])?;
 
 	let mut builder = TrayIconBuilder::new()
 		.tooltip("Captr")
 		.menu(&menu)
 		.on_menu_event(|app, event| match event.id().as_ref() {
-			"show" => {
-				if let Some(window) = app.get_webview_window("main") {
-					let _ = window.show();
-					reassert_always_on_top(&window);
-					let _ = window.set_focus();
-				}
+			"show" => show_main(app),
+			"check_updates" => {
+				show_main(app);
+				use tauri::Emitter;
+				let _ = app.emit_to("main", "tray-check-updates", ());
 			}
 			"quit" => {
 				shutdown_workers(app);

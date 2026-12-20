@@ -14,3 +14,4 @@ pub mod selection;
 pub mod settings;
 pub mod status;
 pub mod translation;
+pub mod update;

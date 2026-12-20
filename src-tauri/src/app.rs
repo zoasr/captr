@@ -59,7 +59,10 @@ pub fn run() {
 			commands::settings::save_settings,
 			commands::settings::set_capture_shortcut,
 			commands::open_url::open_external_url,
-			commands::open_url::install_ocr_pack
+			commands::open_url::install_ocr_pack,
+			commands::update::check_for_update,
+			commands::update::install_pending_update,
+			commands::update::restart_app
 		])
 		.run(tauri::generate_context!())
 		.expect("error while running Captr");
@@ -78,6 +81,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 	app.manage(ImageState::default());
 	app.manage(LiveState::default());
 	app.manage(StatusState::default());
+	app.manage(commands::update::PendingUpdate::default());
 	let handle = app.handle().clone();
 	let status = StatusState::default();
 	set_status(&handle, &status, true, "starting", "Starting OCR worker");
@@ -125,33 +129,16 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 	window::install_tray(app)?;
 	window::hide_on_close(app);
 	window::keep_controls_above_overlay(app.handle());
-	// Silent update check (release builds only): download + install + restart
-	// when a newer signed release exists. Failures (offline, no release yet)
-	// are logged and otherwise ignored.
+	// Background update check (release builds only, channel from settings):
+	// stash + emit `update-available`; the UI prompts before installing.
+	// Failures (offline, no release yet) are logged and otherwise ignored.
 	#[cfg(not(debug_assertions))]
 	{
-		use tauri_plugin_updater::UpdaterExt;
 		let updater_handle = app.handle().clone();
+		let channel = commands::update::stored_channel(app.handle());
 		tauri::async_runtime::spawn(async move {
-			let updater = match updater_handle.updater() {
-				Ok(updater) => updater,
-				Err(e) => {
-					eprintln!("[captr] updater unavailable: {e}");
-					return;
-				}
-			};
-			match updater.check().await {
-				Ok(Some(update)) => {
-					eprintln!("[captr] update {} available, installing", update.version);
-					if let Err(e) = update
-						.download_and_install(|_, _| {}, || eprintln!("[captr] update downloaded"))
-						.await
-					{
-						eprintln!("[captr] update install failed: {e}");
-						return;
-					}
-					updater_handle.restart();
-				}
+			match commands::update::check_with_channel(&updater_handle, &channel).await {
+				Ok(Some(info)) => eprintln!("[captr] update {} available", info.version),
 				Ok(None) => {}
 				Err(e) => eprintln!("[captr] update check failed: {e}"),
 			}

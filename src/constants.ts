@@ -1,4 +1,4 @@
-import type { ThemePref, TranslationConfig } from "./types";
+import type { ThemePref, TranslationConfig, UpdateChannel } from "./types";
 
 /** Language codes are app-specific; OCR_LANGS in the worker maps them to models. */
 export const LANGUAGES = [
@@ -32,3 +32,5 @@ export const DEFAULT_THEME: ThemePref = "dark";
 export const DEFAULT_OVERLAY_OPACITY = 0.85;
 export const DEFAULT_OVERLAY_FONT_SCALE = 1;
 export const DEFAULT_OVERLAY_BACKDROP = false;
+/** Default update channel. Keep in sync with `default_update_channel` in `src-tauri/src/types.rs`. */
+export const DEFAULT_UPDATE_CHANNEL: UpdateChannel = "alpha";
