@@ -1,9 +1,11 @@
 # Changelog
 
 All notable changes to Captr are documented here. This project follows
-[Keep a Changelog](https://keepachangelog.com/) loosely. Versions are tagged
-`v<version>-alpha.N` / `v<version>-beta.N` while in prerelease; the app
-version itself stays plain (e.g. `0.1.0`) until a stable release is declared.
+[Keep a Changelog](https://keepachangelog.com/) loosely. Versions are SemVer
+tags `vMAJOR.MINOR.PATCH[-alpha.N|-beta.N|-rc.N]` (plain tag = stable); use
+`scripts/bump-version.ps1` to bump. Repo files carry the base version and the
+full tag version is injected at build time. The `0.1.0` line is frozen legacy
+(its installs report plain `0.1.0`), so the next train starts at `0.2.0`.
 
 ## [0.1.0-alpha.1] - 2026-12-16
 
